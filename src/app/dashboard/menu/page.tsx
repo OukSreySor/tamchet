@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -13,6 +14,7 @@ type Drink = {
   id: string;
   name: string;
   base_price: number;
+  photo_url: string | null;
   is_available: boolean;
   option_groups: { count: number }[];
 };
@@ -44,6 +46,11 @@ function DrinkRow({ drink, currency, isFirst, isLast }: { drink: Drink; currency
     <li className="flex items-center justify-between gap-2 rounded border p-3">
       <div className="flex items-center gap-2">
         <MoveButtons action={moveDrink} id={drink.id} isFirst={isFirst} isLast={isLast} />
+        {drink.photo_url ? (
+          <Image src={drink.photo_url} alt="" width={96} height={96} unoptimized className="h-12 w-12 rounded object-cover" />
+        ) : (
+          <div className="h-12 w-12 rounded bg-gray-100" />
+        )}
         <div>
           <Link
             href={`/dashboard/menu/${drink.id}`}
@@ -90,7 +97,7 @@ async function MenuContent({ searchParams }: Props) {
   // option_groups(count) asks Supabase to count each drink's groups in the same query.
   const { data: drinks } = await supabase
     .from("menu_items")
-    .select("id, name, base_price, is_available, option_groups(count)")
+    .select("id, name, base_price, photo_url, is_available, option_groups(count)")
     .eq("shop_id", shop.id)
     .order("sort_order")
     .order("id");
@@ -113,7 +120,7 @@ async function MenuContent({ searchParams }: Props) {
       ) : (
         <p className="text-sm text-gray-600">No drinks yet. Add your first one above.</p>
       )}
-      <p className="text-xs text-gray-600">Tap a drink name to change it and add its options. Hidden drinks are not shown to customers.</p>
+      <p className="text-xs text-gray-600">Tap a drink name to change it, add a photo and add its options. Hidden drinks are not shown to customers.</p>
     </>
   );
 }
