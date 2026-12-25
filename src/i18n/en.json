@@ -1,0 +1,9 @@
+{
+  "menu": "Menu",
+  "pickup": "Pickup at the counter",
+  "dineIn": "Dine-in at table {table}",
+  "tableNotFound": "We couldn't find table {table}. You can still order for pickup.",
+  "closed": "This shop is closed right now. Please come back later.",
+  "empty": "No drinks on the menu yet.",
+  "switchLanguage": "ភាសាខ្មែរ"
+}
