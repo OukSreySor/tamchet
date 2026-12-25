@@ -34,6 +34,8 @@ export type BoardOrder = {
   cancelReason: string | null;
   total: number;
   createdAt: string;
+  readyAt: string | null; // when staff marked it ready
+  noShows: number; // earlier orders from this phone that were never collected
   items: { name: string; quantity: number; options: string[] }[];
 };
 
@@ -94,4 +96,13 @@ export function isDueNow(pickupAt: string | null, now: Date): boolean {
 // Today's date in Cambodia, like "2026-12-25", to load today's orders.
 export function cambodiaToday(now: Date): string {
   return new Date(now.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+// When a ready order turns into "not collected" if nobody picks it up (issue #15).
+// The same rule as the database job: hold time counts from ready, or from the
+// chosen pickup time if the order was made early.
+export function holdUntil(order: Pick<BoardOrder, "readyAt" | "pickupAt">, holdMinutes: number): Date | null {
+  if (!order.readyAt) return null;
+  const start = Math.max(Date.parse(order.readyAt), order.pickupAt ? Date.parse(order.pickupAt) : 0);
+  return new Date(start + holdMinutes * 60 * 1000);
 }

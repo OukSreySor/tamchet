@@ -11,10 +11,10 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { formatPrice, type Currency } from "@/lib/money";
 import { cambodiaTime } from "@/lib/order-status";
-import { isActive, isDueNow, mainAction, mustPayFirst, type BoardOrder, type OrderAction } from "@/lib/order-flow";
+import { holdUntil, isActive, isDueNow, mainAction, mustPayFirst, type BoardOrder, type OrderAction } from "@/lib/order-flow";
 import { changeOrder } from "./actions";
 
-type Props = { shopId: string; currency: Currency; orders: BoardOrder[] };
+type Props = { shopId: string; currency: Currency; holdMinutes: number; orders: BoardOrder[] };
 
 const BACKUP_RELOAD_MS = 30_000;
 
@@ -52,7 +52,7 @@ function beep(audio: AudioContext) {
   tone.stop(audio.currentTime + 0.4);
 }
 
-export function OrdersBoard({ shopId, currency, orders }: Props) {
+export function OrdersBoard({ shopId, currency, holdMinutes, orders }: Props) {
   const router = useRouter();
   const [now, setNow] = useState(() => new Date());
   const [audio, setAudio] = useState<AudioContext | null>(null);
@@ -117,7 +117,7 @@ export function OrdersBoard({ shopId, currency, orders }: Props) {
         {dueNow.length === 0 ? <p className="text-gray-500">No orders to make right now.</p> : null}
         <div className="grid gap-3 sm:grid-cols-2">
           {dueNow.map((order) => (
-            <OrderCard key={order.id} order={order} currency={currency} />
+            <OrderCard key={order.id} order={order} currency={currency} holdMinutes={holdMinutes} />
           ))}
         </div>
       </section>
@@ -128,7 +128,7 @@ export function OrdersBoard({ shopId, currency, orders }: Props) {
           <p className="text-sm text-gray-600">These move up to Now 10 minutes before their time.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {later.map((order) => (
-              <OrderCard key={order.id} order={order} currency={currency} />
+              <OrderCard key={order.id} order={order} currency={currency} holdMinutes={holdMinutes} />
             ))}
           </div>
         </section>
@@ -139,7 +139,7 @@ export function OrdersBoard({ shopId, currency, orders }: Props) {
           <summary className="cursor-pointer font-semibold">Finished today ({finished.length})</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {finished.map((order) => (
-              <OrderCard key={order.id} order={order} currency={currency} />
+              <OrderCard key={order.id} order={order} currency={currency} holdMinutes={holdMinutes} />
             ))}
           </div>
         </details>
@@ -148,18 +148,26 @@ export function OrdersBoard({ shopId, currency, orders }: Props) {
   );
 }
 
-function OrderCard({ order, currency }: { order: BoardOrder; currency: Currency }) {
+function OrderCard({ order, currency, holdMinutes }: { order: BoardOrder; currency: Currency; holdMinutes: number }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
+  // After a tap, the big button stays off for a moment. The next step's button appears
+  // in the same place, so a quick double tap on "Ready" can't also hand the order over.
+  const [resting, setResting] = useState(false);
 
   function run(action: OrderAction, cancelReason?: string) {
     setError(null);
     startTransition(async () => {
       const result = await changeOrder(order.id, action, cancelReason);
-      if (!result.ok) setError(result.message);
-      else setCancelling(false);
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      setCancelling(false);
+      setResting(true);
+      setTimeout(() => setResting(false), 1500);
     });
   }
 
@@ -171,6 +179,7 @@ function OrderCard({ order, currency }: { order: BoardOrder; currency: Currency 
         ? `Pickup at ${cambodiaTime(order.pickupAt)}`
         : "Pickup now";
   const finished = !isActive(order.status);
+  const heldUntil = order.status === "ready" ? holdUntil(order, holdMinutes) : null;
 
   return (
     <article className={`flex flex-col gap-2 rounded-lg border-2 p-3 ${order.status === "ready" ? "border-green-500" : ""}`}>
@@ -214,6 +223,14 @@ function OrderCard({ order, currency }: { order: BoardOrder; currency: Currency 
           </>
         ) : null}
       </p>
+      {order.noShows > 0 && isActive(order.status) ? (
+        <p className="rounded bg-red-50 px-2 py-1 text-sm font-semibold text-red-700">
+          ⚠ This phone didn&apos;t collect {order.noShows} earlier {order.noShows === 1 ? "order" : "orders"}.
+        </p>
+      ) : null}
+      {heldUntil ? (
+        <p className="text-sm text-gray-600">Waiting for pickup. Marked not collected after {cambodiaTime(heldUntil.toISOString())}.</p>
+      ) : null}
       {order.status === "cancelled" && order.cancelReason ? <p className="text-sm text-red-700">Reason: {order.cancelReason}</p> : null}
       {mustPayFirst(order) && isActive(order.status) ? (
         <p className="text-sm text-amber-800">Pickup order: check the payment before making it.</p>
@@ -223,7 +240,7 @@ function OrderCard({ order, currency }: { order: BoardOrder; currency: Currency 
       {main ? (
         <button
           onClick={() => run(main)}
-          disabled={isPending}
+          disabled={isPending || resting}
           className="rounded-lg bg-black p-4 text-lg font-bold text-white disabled:opacity-40"
         >
           {isPending ? "..." : BUTTON_TEXT[main]}
