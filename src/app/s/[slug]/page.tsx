@@ -9,8 +9,10 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { formatPrice, type Currency } from "@/lib/money";
-import { getDictionary, pickLang, t, type Lang } from "@/i18n";
+import { getDictionary, pickLang, t } from "@/i18n";
 import { shopLink } from "@/lib/links";
+import { CartBar } from "./cart-bar";
+import { LangToggle } from "./lang-toggle";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -30,7 +32,7 @@ async function Menu({ params, searchParams }: Props) {
   const supabase = await createClient();
   const { data: shop } = await supabase
     .from("shops")
-    .select("id, name, logo_url, currency, is_open")
+    .select("id, name, logo_url, currency, is_open, brand_color")
     .eq("slug", slug)
     .maybeSingle();
   if (!shop) notFound();
@@ -54,10 +56,10 @@ async function Menu({ params, searchParams }: Props) {
   ]);
   const table = tableResult.data?.label ?? null;
   const currency = shop.currency as Currency;
-  const otherLang: Lang = lang === "km" ? "en" : "km";
+  const keep = { table: tableParam, lang: query.lang ? lang : null };
 
   return (
-    <div lang={lang} className="flex flex-col gap-4">
+    <div lang={lang} className="flex flex-col gap-4 pb-24">
       <header className="flex items-center gap-3">
         {shop.logo_url ? (
           <Image src={shop.logo_url} alt="" width={56} height={56} unoptimized className="h-14 w-14 rounded-full object-cover" />
@@ -72,12 +74,7 @@ async function Menu({ params, searchParams }: Props) {
             {table ? t(words.dineIn, { table }) : words.pickup}
           </p>
         </div>
-        <Link
-          href={shopLink(slug, "", { table: tableParam, lang: otherLang })}
-          className="shrink-0 rounded-full border border-gray-400 bg-white px-3 py-1 text-sm font-medium text-gray-900 active:bg-gray-100"
-        >
-          {words.switchLanguage}
-        </Link>
+        <LangToggle slug={slug} path="" lang={lang} table={tableParam} />
       </header>
 
       {tableParam && !table ? (
@@ -94,7 +91,7 @@ async function Menu({ params, searchParams }: Props) {
           {drinks.map((drink) => (
             <li key={drink.id}>
               <Link
-                href={shopLink(slug, `/drink/${drink.id}`, { table: tableParam, lang: query.lang ? lang : null })}
+                href={shopLink(slug, `/drink/${drink.id}`, keep)}
                 className="flex gap-3 rounded border p-3 active:bg-gray-50"
               >
                 {drink.photo_url ? (
@@ -114,6 +111,7 @@ async function Menu({ params, searchParams }: Props) {
       ) : (
         <p className="text-gray-600">{words.empty}</p>
       )}
+      <CartBar slug={slug} href={shopLink(slug, "/checkout", keep)} label={words.viewOrder} colour={shop.brand_color} />
     </div>
   );
 }

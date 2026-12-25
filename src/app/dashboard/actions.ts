@@ -1,7 +1,9 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { PHOTO_BUCKET, photoPathFromUrl } from "@/lib/photos";
 
 // A shop link like /s/cha-tea: lowercase letters, numbers and hyphens, 3 to 30 long.
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -67,4 +69,50 @@ export async function updateShopColour(formData: FormData) {
   if (error) backWithError(error.message);
 
   redirect("/dashboard");
+}
+
+// ---------- KHQR code (the shop's own payment QR) ----------
+
+type Result = { error?: string };
+
+async function getMyShopForKhqr() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: shop } = await supabase.from("shops").select("id, khqr_url").eq("owner_id", user.id).maybeSingle();
+  if (!shop) redirect("/dashboard");
+  return { supabase, shop };
+}
+
+async function deleteOldKhqr(supabase: Awaited<ReturnType<typeof createClient>>, url: string | null) {
+  const path = url ? photoPathFromUrl(url) : null;
+  if (path) await supabase.storage.from(PHOTO_BUCKET).remove([path]);
+}
+
+// The browser uploads the picture first, then tells the server where it put it.
+export async function setShopKhqr(path: string): Promise<Result> {
+  const { supabase, shop } = await getMyShopForKhqr();
+  // The file must be in this shop's folder and named like khqr-1735100000000.png.
+  const expected = new RegExp(`^${shop.id}/khqr-\\d+\\.png$`);
+  if (!expected.test(path)) return { error: "Something went wrong. Please try again." };
+
+  const { data } = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path);
+  const { error } = await supabase.from("shops").update({ khqr_url: data.publicUrl }).eq("id", shop.id);
+  if (error) return { error: error.message };
+
+  await deleteOldKhqr(supabase, shop.khqr_url);
+  revalidatePath("/dashboard");
+  return {};
+}
+
+export async function removeShopKhqr(): Promise<Result> {
+  const { supabase, shop } = await getMyShopForKhqr();
+  const { error } = await supabase.from("shops").update({ khqr_url: null }).eq("id", shop.id);
+  if (error) return { error: error.message };
+
+  await deleteOldKhqr(supabase, shop.khqr_url);
+  revalidatePath("/dashboard");
+  return {};
 }

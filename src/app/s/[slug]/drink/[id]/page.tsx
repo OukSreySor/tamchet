@@ -12,6 +12,7 @@ import { shopLink } from "@/lib/links";
 import { isUuid } from "@/lib/menu";
 import type { Currency } from "@/lib/money";
 import { getDictionary, pickLang } from "@/i18n";
+import { LangToggle } from "../../lang-toggle";
 import { DrinkBuilder } from "./drink-builder";
 
 type Props = {
@@ -26,7 +27,9 @@ async function Builder({ params, searchParams }: Props) {
   const lang = pickLang(query.lang);
   const words = getDictionary(lang);
   const table = query.table?.trim().slice(0, 10) || null;
-  const menuLink = shopLink(slug, "", { table, lang: query.lang ? lang : null });
+  const keep = { table, lang: query.lang ? lang : null };
+  const menuLink = shopLink(slug, "", keep);
+  const checkoutLink = shopLink(slug, "/checkout", keep);
   if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
@@ -89,9 +92,12 @@ async function Builder({ params, searchParams }: Props) {
 
   return (
     <div lang={lang} className="flex flex-col gap-3">
-      <Link href={menuLink} className="text-sm underline">
-        ← {words.backToMenu}
-      </Link>
+      <header className="flex items-center justify-between gap-3">
+        <Link href={menuLink} className="text-sm underline">
+          ← {words.backToMenu}
+        </Link>
+        <LangToggle slug={slug} path={`/drink/${id}`} lang={lang} table={table} />
+      </header>
       <DrinkBuilder
         shop={{
           slug,
@@ -104,7 +110,7 @@ async function Builder({ params, searchParams }: Props) {
         drink={{ id: drink.id, name: drink.name, description: drink.description, basePrice: drink.base_price }}
         groups={groups}
         words={words}
-        menuLink={menuLink}
+        checkoutLink={checkoutLink}
       />
     </div>
   );
