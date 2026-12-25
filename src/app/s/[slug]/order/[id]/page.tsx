@@ -14,6 +14,7 @@ import type { OrderStatusView } from "@/lib/order-status";
 import { getDictionary, pickLang } from "@/i18n";
 import { LangToggle } from "../../lang-toggle";
 import { OrderStatusLive } from "./order-status-live";
+import type { WaitInfo } from "@/lib/wait";
 
 type Props = {
   params: Promise<{ slug: string; id: string }>;
@@ -30,9 +31,10 @@ async function OrderPage({ params, searchParams }: Props) {
   if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
-  const [{ data: shop }, { data: order }] = await Promise.all([
+  const [{ data: shop }, { data: order }, { data: wait }] = await Promise.all([
     supabase.from("shops").select("name, currency, brand_color, khqr_url").eq("slug", slug).maybeSingle(),
     supabase.rpc("get_order_status", { p_slug: slug, p_order_id: id }),
+    supabase.rpc("get_wait", { p_slug: slug, p_order_id: id }),
   ]);
   if (!shop || !order) notFound();
 
@@ -52,6 +54,7 @@ async function OrderPage({ params, searchParams }: Props) {
       <OrderStatusLive
         slug={slug}
         initial={order as OrderStatusView}
+        initialWait={wait as WaitInfo | null}
         shop={{
           name: shop.name,
           currency: shop.currency as Currency,

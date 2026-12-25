@@ -21,10 +21,12 @@ import {
   type StatusChange,
 } from "@/lib/order-status";
 import { t, type Dictionary } from "@/i18n";
+import { myWaitLine, type WaitInfo } from "@/lib/wait";
 
 type Props = {
   slug: string;
   initial: OrderStatusView;
+  initialWait: WaitInfo | null;
   shop: { name: string; currency: Currency; brandColour: string; khqrUrl: string | null };
   words: Dictionary;
   menuLink: string;
@@ -32,8 +34,11 @@ type Props = {
 
 const BACKUP_CHECK_MS = 20_000;
 
-export function OrderStatusLive({ slug, initial, shop, words, menuLink }: Props) {
+export function OrderStatusLive({ slug, initial, initialWait, shop, words, menuLink }: Props) {
   const [order, setOrder] = useState(initial);
+  // Orders before this one and the rough wait. It changes when other orders move,
+  // so it is asked for again with every backup check and every status change.
+  const [wait, setWait] = useState(initialWait);
   const finished = isFinal(order.status);
 
   useEffect(() => {
@@ -44,12 +49,18 @@ export function OrderStatusLive({ slug, initial, shop, words, menuLink }: Props)
       .channel(`order:${order.orderId}`)
       .on("broadcast", { event: "status" }, ({ payload }) => {
         setOrder((current) => ({ ...current, ...(payload as StatusChange) }));
+        checkWait();
       })
       .subscribe();
 
+    async function checkWait() {
+      const { data } = await supabase.rpc("get_wait", { p_slug: slug, p_order_id: order.orderId });
+      setWait(data as WaitInfo | null);
+    }
     async function checkAgain() {
       const { data } = await supabase.rpc("get_order_status", { p_slug: slug, p_order_id: order.orderId });
       if (data) setOrder(data as OrderStatusView);
+      checkWait();
     }
     const timer = setInterval(checkAgain, BACKUP_CHECK_MS);
     function onVisible() {
@@ -99,6 +110,10 @@ export function OrderStatusLive({ slug, initial, shop, words, menuLink }: Props)
         ) : null}
         {/* Where and when only matter while the order is still going */}
         {!finished ? <p className="text-sm text-gray-600">{howToGet}</p> : null}
+        {/* Rough wait, only while the order is still waiting to be made */}
+        {wait && (order.status === "new" || order.status === "making") ? (
+          <p className="rounded-full bg-gray-100 px-3 py-1 text-sm font-semibold">{myWaitLine(wait, words)}</p>
+        ) : null}
       </section>
 
       {/* Progress line: received > making > ready > collected */}
