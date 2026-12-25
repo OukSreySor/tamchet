@@ -18,6 +18,7 @@ import {
   updateOption,
 } from "../actions";
 import { MoveButtons } from "../move-buttons";
+import { PhotoUpload } from "./photo-upload";
 
 // One drink's page: change its name and price, and set up its option groups
 // (Size, Sugar, Ice, Toppings) and the options inside each group.
@@ -50,6 +51,7 @@ type Drink = {
   name: string;
   description: string | null;
   base_price: number;
+  photo_url: string | null;
   option_groups: Group[];
 };
 
@@ -255,7 +257,7 @@ async function DrinkContent({ params, searchParams }: Props) {
   const { data } = await supabase
     .from("menu_items")
     .select(
-      "id, name, description, base_price, option_groups(id, name, min_select, max_select, sort_order, options(id, name, extra_price, preview_layer, is_available, sort_order))",
+      "id, name, description, base_price, photo_url, option_groups(id, name, min_select, max_select, sort_order, options(id, name, extra_price, preview_layer, is_available, sort_order))",
     )
     .eq("id", id)
     .eq("shop_id", shop.id)
@@ -271,6 +273,7 @@ async function DrinkContent({ params, searchParams }: Props) {
     <>
       {error ? <p className="rounded bg-red-50 p-2 text-sm text-red-600">{error}</p> : null}
       <DrinkForm drink={drink} currency={currency} />
+      <PhotoUpload shopId={shop.id} drinkId={drink.id} drinkName={drink.name} photoUrl={drink.photo_url} />
       {groups.map((group, index) => (
         <GroupCard key={group.id} group={group} currency={currency} isFirst={index === 0} isLast={index === groups.length - 1} />
       ))}

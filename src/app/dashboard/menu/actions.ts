@@ -10,6 +10,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { priceHint, toSmallestUnit, type Currency } from "@/lib/money";
 import { checkPickLimits, isPreviewLayer, isUuid } from "@/lib/menu";
+import { PHOTO_BUCKET, photoPathFromUrl } from "@/lib/photos";
 
 const MENU = "/dashboard/menu";
 type Table = "menu_items" | "option_groups" | "options";
@@ -217,10 +218,20 @@ export async function deleteDrink(formData: FormData) {
   const id = idFrom(formData, "id", MENU);
   const { supabase, shop } = await getMyShop();
 
+  const { data: drink } = await supabase
+    .from("menu_items")
+    .select("photo_url")
+    .eq("id", id)
+    .eq("shop_id", shop.id)
+    .maybeSingle();
+
   // Its option groups and options are deleted too (on delete cascade).
   // Old orders keep working: they saved a copy of the name and price.
   const { error } = await supabase.from("menu_items").delete().eq("id", id).eq("shop_id", shop.id);
   if (error) backWithError(MENU, error.message);
+
+  // Delete its photo file too, so it doesn't use storage space.
+  await deletePhotoFile(supabase, drink?.photo_url ?? null);
   done(MENU);
 }
 
@@ -401,4 +412,67 @@ export async function moveOption(formData: FormData) {
     text(formData, "direction"),
     option.path,
   );
+}
+
+// ---------- drink photos ----------
+// The browser uploads the photo file to Supabase Storage itself (see photo-upload.tsx),
+// then calls these to save or clear the link on the drink.
+
+type Result = { error?: string };
+
+async function deletePhotoFile(supabase: Supabase, url: string | null) {
+  const path = url ? photoPathFromUrl(url) : null;
+  if (path) await supabase.storage.from(PHOTO_BUCKET).remove([path]);
+}
+
+async function getMyDrinkPhoto(supabase: Supabase, shopId: string, drinkId: string) {
+  if (!isUuid(drinkId)) return null;
+  const { data } = await supabase
+    .from("menu_items")
+    .select("id, photo_url")
+    .eq("id", drinkId)
+    .eq("shop_id", shopId)
+    .maybeSingle();
+  return data as { id: string; photo_url: string | null } | null;
+}
+
+export async function setDrinkPhoto(drinkId: string, path: string): Promise<Result> {
+  const { supabase, shop } = await getMyShop();
+  const drink = await getMyDrinkPhoto(supabase, shop.id, drinkId);
+  if (!drink) return { error: "That drink was not found." };
+
+  // The file must be in this shop's folder and named after this drink.
+  const expected = new RegExp(`^${shop.id}/${drinkId}-\\d+\\.jpg$`);
+  if (!expected.test(path)) return { error: "Something went wrong. Please try again." };
+
+  const { data } = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path);
+  const { error } = await supabase
+    .from("menu_items")
+    .update({ photo_url: data.publicUrl })
+    .eq("id", drink.id)
+    .eq("shop_id", shop.id);
+  if (error) return { error: error.message };
+
+  await deletePhotoFile(supabase, drink.photo_url); // the old photo, if there was one
+  revalidatePath(MENU);
+  revalidatePath(drinkPage(drink.id));
+  return {};
+}
+
+export async function removeDrinkPhoto(drinkId: string): Promise<Result> {
+  const { supabase, shop } = await getMyShop();
+  const drink = await getMyDrinkPhoto(supabase, shop.id, drinkId);
+  if (!drink) return { error: "That drink was not found." };
+
+  const { error } = await supabase
+    .from("menu_items")
+    .update({ photo_url: null })
+    .eq("id", drink.id)
+    .eq("shop_id", shop.id);
+  if (error) return { error: error.message };
+
+  await deletePhotoFile(supabase, drink.photo_url);
+  revalidatePath(MENU);
+  revalidatePath(drinkPage(drink.id));
+  return {};
 }
