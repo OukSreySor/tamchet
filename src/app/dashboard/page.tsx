@@ -8,6 +8,13 @@ import { createShop, updateHoldMinutes, updateShopColour } from "./actions";
 import { KhqrUpload } from "./khqr-upload";
 import { TelegramAlerts } from "./telegram/telegram-alerts";
 import { botUsername } from "@/lib/telegram";
+import { formatPrice, type Currency } from "@/lib/money";
+import { cambodiaToday } from "@/lib/order-flow";
+import { summariseSales, type SaleRow } from "@/lib/sales";
+
+function today(): string {
+  return cambodiaToday(new Date());
+}
 
 function notExpired(when: string): boolean {
   return new Date(when).getTime() > Date.now();
@@ -59,6 +66,16 @@ async function DashboardContent({ searchParams }: Props) {
 
   const { error } = await searchParams;
 
+  // Today's sales (Cambodia date): only paid orders that were not cancelled or left uncollected.
+  const { data: todayRows } = shop
+    ? await supabase
+        .from("orders")
+        .select("status, payment_status, payment_method, total")
+        .eq("shop_id", shop.id)
+        .eq("order_date", today())
+    : { data: null };
+  const sales = summariseSales((todayRows ?? []) as SaleRow[]);
+
   // Telegram alerts box: is the bot set up, and is this shop's chat connected?
   const { data: telegram } = shop
     ? await supabase.from("shop_telegram").select("chat_id, chat_title, link_code, link_expires_at").eq("shop_id", shop.id).maybeSingle()
@@ -74,6 +91,14 @@ async function DashboardContent({ searchParams }: Props) {
           <p className="text-lg font-semibold">{shop.name}</p>
           <p className="text-sm">Customer link: /s/{shop.slug}</p>
           <p className="text-sm">Currency: {shop.currency}</p>
+          <section className="mt-3 rounded bg-gray-50 p-3">
+            <p className="text-sm text-gray-600">Today&apos;s sales</p>
+            <p className="text-3xl font-bold">{formatPrice(sales.total, shop.currency as Currency)}</p>
+            <p className="text-sm text-gray-600">
+              {sales.orders} paid {sales.orders === 1 ? "order" : "orders"} · Counter{" "}
+              {formatPrice(sales.counter, shop.currency as Currency)} · KHQR {formatPrice(sales.khqr, shop.currency as Currency)}
+            </p>
+          </section>
           <Link href="/dashboard/orders" className="mt-3 block rounded bg-black p-3 text-center font-semibold text-white">
             Open order screen
           </Link>
