@@ -10,6 +10,49 @@
 -- (shops.avg_minutes_per_item, 2 by default). We count drinks, not orders,
 -- because an order of 5 drinks takes longer than an order of 1.
 
+-- 1. The first guess, saved on each order when it is placed, so "taking longer than
+--    usual" compares with what the customer was first told, not a number that moves.
+--    It runs again for each drink line saved with the order, so the last one counts.
+alter table orders add column if not exists expected_ready_at timestamptz;
+
+create or replace function public.set_expected_ready()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order public.orders%rowtype;
+  v_minutes integer;
+  v_drinks integer;
+begin
+  select * into v_order from public.orders where id = new.order_id;
+  select avg_minutes_per_item into v_minutes from public.shops where id = v_order.shop_id;
+
+  -- Drinks in this order, plus drinks in orders before it that are still waiting.
+  select coalesce(sum(i.quantity), 0) into v_drinks
+    from public.order_items i
+    join public.orders o on o.id = i.order_id
+   where o.shop_id = v_order.shop_id
+     and o.order_date = v_order.order_date
+     and (o.id = v_order.id
+          or (o.queue_number < v_order.queue_number
+              and o.status in ('new', 'making')
+              and (o.pickup_at is null or o.pickup_at <= now() + interval '10 minutes')));
+
+  update public.orders
+     set expected_ready_at = greatest(coalesce(v_order.pickup_at, now()), now() + make_interval(mins => v_drinks * v_minutes))
+   where id = v_order.id;
+  return new;
+end;
+$$;
+
+drop trigger if exists set_expected_ready on order_items;
+create trigger set_expected_ready
+  after insert on order_items
+  for each row execute function public.set_expected_ready();
+
+-- 2. What the customer sees
 create or replace function public.get_wait(p_slug text, p_order_id uuid default null)
 returns jsonb
 language plpgsql
@@ -49,6 +92,9 @@ begin
 
   return jsonb_build_object(
     'ordersAhead', v_waiting,
+    -- true when this order is 2+ minutes past its first guess and still not ready
+    'late', p_order_id is not null and v_mine.expected_ready_at is not null
+            and now() > v_mine.expected_ready_at + interval '2 minutes',
     'waitMinutes', (v_drinks + v_my_drinks) * v_shop.avg_minutes_per_item,
     'level', case when v_waiting <= 2 then 'quiet' when v_waiting <= 6 then 'busy' else 'veryBusy' end
   );

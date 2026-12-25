@@ -73,5 +73,6 @@
   "busyVeryBusy": "Very busy",
   "waitingOrders": "{count} orders waiting · about {minutes} min",
   "waitAhead": "{count} orders before yours · about {minutes} min",
-  "waitNext": "You're next · about {minutes} min"
+  "waitNext": "You're next · about {minutes} min",
+  "waitLonger": "Taking a bit longer than usual. Thanks for waiting!"
 }

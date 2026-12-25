@@ -114,6 +114,10 @@ export function OrderStatusLive({ slug, initial, initialWait, shop, words, menuL
         {wait && (order.status === "new" || order.status === "making") ? (
           <p className="rounded-full bg-gray-100 px-3 py-1 text-sm font-semibold">{myWaitLine(wait, words)}</p>
         ) : null}
+        {/* Past the first guess and still not ready: say sorry kindly */}
+        {wait?.late && (order.status === "new" || order.status === "making") ? (
+          <p className="text-sm text-amber-700">{words.waitLonger}</p>
+        ) : null}
       </section>
 
       {/* Progress line: received > making > ready > collected */}

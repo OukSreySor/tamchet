@@ -3,7 +3,11 @@
 
 import { t, type Dictionary } from "@/i18n";
 
-export type WaitInfo = { ordersAhead: number; waitMinutes: number; level: "quiet" | "busy" | "veryBusy" };
+export type WaitInfo = {
+  ordersAhead: number; waitMinutes: number; level: "quiet" | "busy" | "veryBusy";
+  // true when the order is past the wait it was first given and still not ready
+  late?: boolean;
+};
 
 export function levelWords(level: WaitInfo["level"], words: Dictionary): string {
   return level === "quiet" ? words.busyQuiet : level === "busy" ? words.busyBusy : words.busyVeryBusy;
