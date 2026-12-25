@@ -3,6 +3,7 @@
 // The checkout form, on the phone. It shows the saved order, lets the customer change
 // quantities, choose dine-in or pickup (now or at a time), enter a phone number and
 // choose how to pay. "Place order" sends only ids, quantities and order details.
+// Once the shop has the order, the saved order is cleared and the queue number shows.
 
 import { useState, useSyncExternalStore, useTransition } from "react";
 import Image from "next/image";
@@ -33,7 +34,8 @@ type Props = {
   menuLink: string;
 };
 
-type Message = { kind: "error" | "ok"; text: string } | null;
+type Message = { kind: "error"; text: string } | null;
+type Placed = { queueNumber: number; total: number; payment: PaymentMethod } | null;
 
 export function CheckoutForm({ shop, table, menu, words, menuLink }: Props) {
   const saved = useSyncExternalStore(subscribeToCart, () => readCartText(shop.slug), () => null);
@@ -47,6 +49,7 @@ export function CheckoutForm({ shop, table, menu, words, menuLink }: Props) {
   const [name, setName] = useState("");
   const [payment, setPayment] = useState<PaymentMethod>(shop.payments[0]);
   const [message, setMessage] = useState<Message>(null);
+  const [placed, setPlaced] = useState<Placed>(null);
   const [isPending, startTransition] = useTransition();
 
   const total = matched.reduce((sum, item) => sum + item.price, 0);
@@ -81,9 +84,38 @@ export function CheckoutForm({ shop, table, menu, words, menuLink }: Props) {
     };
     startTransition(async () => {
       const result = await placeOrder(request);
-      if (result.ok) setMessage({ kind: "ok", text: words.orderChecked });
-      else setMessage({ kind: "error", text: result.error === "closed" ? words.closed : words[result.error] });
+      if (result.ok) {
+        setPlaced({ queueNumber: result.queueNumber, total: result.total, payment });
+        saveCart(shop.slug, []); // the shop has it now, so empty the order on the phone
+        window.scrollTo({ top: 0 });
+      } else setMessage({ kind: "error", text: result.error === "closed" ? words.closed : words[result.error] });
     });
+  }
+
+  // The order is saved: show the queue number. (#12 adds a live status page.)
+  if (placed) {
+    return (
+      <div className="flex flex-col items-center gap-3 rounded border p-6 text-center">
+        <p className="text-lg font-semibold text-green-800">{words.orderPlaced}</p>
+        <p className="text-sm text-gray-600">{words.yourNumber}</p>
+        <p className="text-6xl font-bold" style={{ color: shop.brandColour }}>
+          {placed.queueNumber}
+        </p>
+        <p>
+          {words.total} {formatPrice(placed.total, shop.currency)}
+        </p>
+        <p className="text-sm text-gray-600">{words.orderPlacedHint}</p>
+        {placed.payment === "khqr" && shop.khqrUrl ? (
+          <>
+            <Image src={shop.khqrUrl} alt="KHQR" width={240} height={240} unoptimized className="h-60 w-60 object-contain" />
+            <p className="text-sm text-gray-600">{t(words.khqrHint, { shop: shop.name })}</p>
+          </>
+        ) : null}
+        <Link href={menuLink} className="underline">
+          {words.orderMore}
+        </Link>
+      </div>
+    );
   }
 
   if (cart.length === 0) {
@@ -218,9 +250,7 @@ export function CheckoutForm({ shop, table, menu, words, menuLink }: Props) {
 
       {!shop.isOpen ? <p className="rounded bg-red-50 p-3 text-center text-red-700">{words.closed}</p> : null}
       {message ? (
-        <p className={`rounded p-3 text-center ${message.kind === "ok" ? "bg-green-50 text-green-800" : "bg-red-50 text-red-700"}`}>
-          {message.text}
-        </p>
+        <p className="rounded bg-red-50 p-3 text-center text-red-700">{message.text}</p>
       ) : null}
 
       {/* Total and button stay at the bottom of the screen */}
