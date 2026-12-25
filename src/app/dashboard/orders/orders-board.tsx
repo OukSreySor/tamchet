@@ -153,13 +153,21 @@ function OrderCard({ order, currency, holdMinutes }: { order: BoardOrder; curren
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
+  // After a tap, the big button stays off for a moment. The next step's button appears
+  // in the same place, so a quick double tap on "Ready" can't also hand the order over.
+  const [resting, setResting] = useState(false);
 
   function run(action: OrderAction, cancelReason?: string) {
     setError(null);
     startTransition(async () => {
       const result = await changeOrder(order.id, action, cancelReason);
-      if (!result.ok) setError(result.message);
-      else setCancelling(false);
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      setCancelling(false);
+      setResting(true);
+      setTimeout(() => setResting(false), 1500);
     });
   }
 
@@ -232,7 +240,7 @@ function OrderCard({ order, currency, holdMinutes }: { order: BoardOrder; curren
       {main ? (
         <button
           onClick={() => run(main)}
-          disabled={isPending}
+          disabled={isPending || resting}
           className="rounded-lg bg-black p-4 text-lg font-bold text-white disabled:opacity-40"
         >
           {isPending ? "..." : BUTTON_TEXT[main]}
