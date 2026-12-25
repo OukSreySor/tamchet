@@ -1,7 +1,8 @@
--- TamChet database schema (Supabase / PostgreSQL)
--- Tables created so far. Prices are whole numbers in the smallest unit (US cents or riel).
--- Planned next: tables, orders, order_items, order_item_options, daily queue counter,
--- opening hours, and row-level security policies.
+-- TamChet database schema (Supabase / PostgreSQL): the first four tables.
+-- Prices are whole numbers in the smallest unit (US cents or riel).
+-- Run this first on a new project, then 001_owner_rules.sql, then 002 to 013 in order.
+-- Later files add more columns to shops (brand_color, khqr_url, staff_lang) and
+-- orders, and the other tables. docs/database.md lists every table as built in v1.
 
 create table shops (
   id uuid primary key default gen_random_uuid(),

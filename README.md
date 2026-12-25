@@ -19,9 +19,14 @@ The first category is **bubble tea and drinks**.
 
 Why these were chosen is explained in [docs/architecture.md](docs/architecture.md).
 
+## What version 1 does
+
+- **Customers** (no app, no login): open the shop page from a table QR, the counter QR or a Facebook link, build a drink and watch the cup and price change, choose dine-in or pickup (now or at a time), pay by the shop's KHQR or at the counter, then follow their queue number live. They also see how busy the shop is. Khmer or English.
+- **Shop owners**: sign up, create a shop, manage the menu (drinks, photos, option groups, prices), print table QR codes, run the live order screen, get a Telegram message for every order, and see today's sales. Khmer or English.
+
 ## Run it on your computer
 
-You need Node.js 20 or newer.
+You need Node.js 20 or newer and a free Supabase project.
 
 ```bash
 git clone https://github.com/OukSreySor/tamchet.git
@@ -34,17 +39,52 @@ Then open http://localhost:3000.
 
 ### Secret keys
 
-Keys (Supabase, Telegram) go in a file called `.env.local` in the project folder. That file is ignored by git, so it is never pushed. **Never put a key in the code**, because this repository is public.
+Keys go in a file called `.env.local` in the project folder. That file is ignored by git, so it is never pushed. **Never put a key in the code**, because this repository is public.
 
 ```bash
 # .env.local (example, fill in your own values)
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
-TELEGRAM_BOT_TOKEN=
+NEXT_PUBLIC_SUPABASE_URL=            # Supabase > Project Settings > API
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= # the publishable (public) key, same page
+TELEGRAM_BOT_TOKEN=                  # from @BotFather in Telegram
+NEXT_PUBLIC_SITE_URL=                # optional, e.g. https://your-site.vercel.app (used in QR codes)
 ```
 
-On Vercel, add the same keys under Project Settings > Environment Variables.
+Without `TELEGRAM_BOT_TOKEN` everything still works, but there are no Telegram alerts. Without `NEXT_PUBLIC_SITE_URL`, QR codes use the address you opened the dashboard with.
+
+### Set up the database
+
+In Supabase, open **SQL Editor** and run these files from the `supabase/` folder, one at a time, in this order:
+
+1. `schema.sql` (the first tables)
+2. `001_owner_rules.sql` (owners only change their own shop)
+3. `002_orders.sql` to `013_staff_lang.sql`, in number order
+
+`011_hold_time.sql` turns on **pg_cron** (free, built into Supabase) and adds a job that runs every 5 minutes to mark ready orders "not collected". You can see it on the Cron page in the Supabase dashboard.
+
+For a quick start, turn off **Authentication > Sign In / Providers > Email > Confirm email**, so you can log in without opening an email. Turn it back on before real shops use the app (see below).
+
+### Telegram alerts
+
+1. In Telegram, talk to **@BotFather**, send `/newbot`, and copy the token into `TELEGRAM_BOT_TOKEN`.
+2. Restart `npm run dev`.
+3. On the dashboard, under **Telegram alerts**, open "Send alerts to me" or "Send alerts to a staff group", press Start in Telegram, then tap **I pressed Start, check now**.
+
+Don't set a webhook on the bot: the dashboard reads new chats with Telegram's `getUpdates`, which stops working while a webhook is set.
+
+## Put it online (Vercel)
+
+1. On vercel.com, import the GitHub repository (free Hobby plan).
+2. Add the same keys from `.env.local` under **Project Settings > Environment Variables**.
+3. Deploy. Every merge to `main` deploys again by itself.
+4. In Supabase, **Authentication > URL Configuration**: set **Site URL** to your Vercel address.
+
+## Before real shops use it
+
+- [ ] Turn **Confirm email** back on in Supabase.
+- [ ] Set **Site URL** in Supabase and `NEXT_PUBLIC_SITE_URL` in Vercel to the real address, then print the table QR codes from that address.
+- [ ] Check each shop has uploaded its KHQR and tested one order end to end (order, Telegram alert, paid, ready, done).
+- [ ] Make sure no key is in the code or in a commit (`git log -p | grep -i key` is a quick check).
+- [ ] Remember the free plan limits: a Supabase free project pauses after a week with no use.
 
 ## Documentation
 
@@ -52,7 +92,7 @@ On Vercel, add the same keys under Project Settings > Environment Variables.
 - [docs/architecture.md](docs/architecture.md): how the app is built, the tech choices and why, and rules that keep it easy to grow
 - [docs/data-flow.md](docs/data-flow.md): how an order moves through the system, and the key logic (price, queue number, status)
 - [docs/database.md](docs/database.md): the tables and what each field means
-- [supabase/schema.sql](supabase/schema.sql): the SQL for the tables created so far
+- [supabase/](supabase/): the SQL files, run in the order above
 
 ## Work plan
 

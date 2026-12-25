@@ -13,7 +13,7 @@ Customer's phone (browser)        Shop's phone or tablet (browser)
    Telegram Bot API (new order alerts to the shop)
 ```
 
-- The **Next.js app** shows the pages and runs the server code (for example `createOrder`).
+- The **Next.js app** shows the pages and runs the server code. The most important rules (saving an order, moving its status) live in database functions, so a future mobile app uses the same rules.
 - **Supabase** stores the data, handles shop owner login, pushes live updates (realtime), and stores logos and photos.
 - **Telegram** sends the shop a message for each new order.
 
@@ -45,7 +45,7 @@ We use free plans for now.
 
 ## Secrets
 
-All keys live in `.env.local` (on your computer) and in Vercel's environment variables. They are never committed, because the repository is public. The Supabase service role key is only used in server code, never sent to the browser.
+All keys live in `.env.local` (on your computer) and in Vercel's environment variables. They are never committed, because the repository is public. The app only uses Supabase's publishable key; what each visitor may read or change is decided by row-level security and database functions, not by a secret key. The Telegram bot token is only used in server code.
 
 ## Multi-tenant: many shops, one app
 
@@ -61,21 +61,19 @@ These rules keep the app easy to grow later without rewriting it:
 2. **Order type field.** Orders have a type: `dine_in` or `pickup` now; `delivery` can be added later.
 3. **Payment is a separate module** with a fixed interface (for example `startPayment(order)` and `confirmPayment(order)`). Version 1 uses "show KHQR + staff taps paid". Bank services plug in later behind the same interface.
 4. **Khmer and English from the start.** All text the user sees comes from translation files, not written straight into the pages.
-5. **Back end usable by a future mobile app.** Business logic (like `createOrder`) lives in server functions that any client can call, not inside page components.
+5. **Back end usable by a future mobile app.** Business logic (like `place_order`) lives in database functions that any client can call, not inside page components.
 
-## Folder plan (suggested)
+## Folders (as built in v1)
 
 ```
 src/
   app/
-    s/[slug]/          customer shop page, builder, checkout, status
+    s/[slug]/          customer shop page, drink builder, checkout, order status
     dashboard/         shop owner pages (menu manager, orders, sales, table QR codes)
-  lib/
-    supabase/          Supabase clients (browser and server)
-    orders/            createOrder, price calculation, status rules
-    payments/          payment module (KHQR now, bank services later)
-    telegram/          alert sending
+    login/, lang/      owner login, owner language switch
+  lib/                 shared rules: prices (money.ts), builder, cart, payment.ts,
+                       order steps, wait time, sales, tables, Telegram, Supabase clients
   i18n/                km.json, en.json (customers); owner-km.json, owner-en.json (shop side)
 supabase/
-  schema.sql           database tables
+  schema.sql, 001-013  database tables, security rules and functions, run in order
 ```

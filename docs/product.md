@@ -36,11 +36,13 @@ Version 1 is **pickup and dine-in only**. No delivery yet.
 
 ### Shop side
 
-1. **Sign-up:** shop name, logo, opening hours.
+1. **Sign-up:** shop name, shop link and currency. Logo and opening hours come later.
 2. **Menu manager:** add drinks, option groups (like "Size" or "Toppings") and the price of each option.
 3. **Live order screen:** new orders appear by themselves. Staff tap to move an order along (paid, making, ready, done).
 4. **Telegram alert:** a message to the shop's Telegram for every new order.
-5. **Today's sales:** the total of paid orders today.
+5. **Today's sales:** the total of paid orders today, split by counter and KHQR.
+6. **Table QR codes:** add tables, then download or print a QR for each table and one for pickup.
+7. **Khmer or English** on every shop page, and for the Telegram alerts.
 
 ## Rules for no-shows (pickup)
 
@@ -58,7 +60,7 @@ Payment is built as a separate module, so automatic confirmation from bank servi
 
 ## The cup animation
 
-The cup picture is made of stacked picture layers: cup, tea, ice, toppings, lid. Each choice changes one layer, with a smooth CSS transition (or the Motion library). No 3D.
+The cup picture is made of stacked picture layers: cup, tea, ice, toppings, lid. Each choice changes one layer, with a smooth CSS transition. No 3D.
 
 Version 1 uses a drawn cup in the shop's colours with its logo, plus the shop's real menu photos.
 

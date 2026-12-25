@@ -1,12 +1,12 @@
 # Database
 
-The database is PostgreSQL on Supabase. The SQL is in [../supabase/schema.sql](../supabase/schema.sql).
+The database is PostgreSQL on Supabase. The SQL is in the [../supabase/](../supabase/) folder: `schema.sql`, then `001` to `013`, run in that order (see the README).
 
 Every table that belongs to a shop has `shop_id`, so each shop only sees its own data (see row-level security in [architecture.md](architecture.md)).
 
 Prices are **whole numbers in the smallest unit** (US cents or riel).
 
-## Created so far
+## Tables (as built in v1)
 
 ### shops
 
@@ -23,6 +23,9 @@ One row per shop.
 | hold_minutes | int | How long a ready order waits before it becomes "not collected" (default 30) |
 | avg_minutes_per_item | int | Average minutes to make one item, used for the wait time (default 2) |
 | is_open | boolean | Whether the shop is taking orders now (default true) |
+| brand_color | text | Colour of the customer's cup picture, like `#8b5e3c` (005) |
+| khqr_url | text | Link to the shop's KHQR picture (006) |
+| staff_lang | text | `km` or `en`, the owner's language, used for Telegram alerts (013) |
 | created_at | timestamptz | When the shop was created |
 
 ### menu_items
@@ -71,15 +74,67 @@ One choice inside a group (for example "Large", "50% sugar", "Pearls").
 | is_available | boolean | Can be chosen or not (default true) |
 | sort_order | int | Position in the group |
 
-## Planned (not created yet)
+### dining_tables (002)
 
-| Table | Purpose |
-| --- | --- |
-| tables | The shop's tables and their QR codes (table number) |
-| orders | One row per order: shop, queue number, order type (`dine_in` / `pickup`), table or pickup time, phone number, status, payment status, total, cancel reason, timestamps |
-| order_items | Items in an order, with quantity and a snapshot of name and price |
-| order_item_options | Options chosen for each order item, with a snapshot of name and extra price |
-| daily queue counter | The next queue number per shop per day (Cambodia time) |
-| opening hours | When each shop is open |
+The shop's dine-in tables. Named `dining_tables` because "tables" is confusing in SQL.
 
-Row-level security (RLS) policies are also still to do: anyone can read a shop's public menu, and only the owner can change their own shop's data.
+| Field | Type | Meaning |
+| --- | --- | --- |
+| id | uuid | Table id |
+| shop_id | uuid | Which shop |
+| label | text | What the QR shows and opens, like `5` or `Window 2`. Unique per shop |
+| sort_order | int | Position on the tables page |
+
+### orders (002, with columns from 010, 011, 012)
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| id | uuid | Order id. Also the customer's private link to their status page |
+| shop_id | uuid | Which shop |
+| order_date | date | The day in Cambodia time |
+| queue_number | int | Number for the day, starts at 1. Unique per shop per day |
+| order_type | text | `dine_in` or `pickup` |
+| table_id | uuid | The table, for dine-in only |
+| pickup_at | timestamptz | Chosen pickup time (empty = as soon as possible) |
+| customer_name, customer_phone | text | From checkout. Never shown to other customers |
+| status | text | `new`, `making`, `ready`, `done`, `not_collected` or `cancelled` |
+| payment_method | text | `khqr` or `counter` |
+| payment_status | text | `unpaid` or `paid` |
+| total | int | Order total, smallest unit |
+| cancel_reason | text | Required when cancelled; the customer sees it |
+| alert_sent_at | timestamptz | When the Telegram alert went out (one alert per order) |
+| ready_at | timestamptz | When it became ready, for the hold time |
+| expected_ready_at | timestamptz | The first wait guess, for "taking longer than usual" |
+| created_at, updated_at | timestamptz | When it was placed and last changed |
+
+### order_items and order_item_options (002)
+
+Copies of what was ordered: item name, base price, quantity and line total; and for each item the group name, option name and extra price. Menu changes never change old orders.
+
+### daily_counters (002)
+
+The last queue number per shop per day. No one reads it directly; only `place_order` uses it.
+
+### shop_telegram (010)
+
+Which Telegram chat gets each shop's alerts (`chat_id`, `chat_title`), plus a one-time `link_code` for connecting. Kept apart from `shops` because anyone can read `shops`.
+
+## Database functions
+
+| Function | Who calls it | What it does |
+| --- | --- | --- |
+| `place_order` (007) | customers | Checks everything, prices from the database, queue number, saves the order |
+| `get_order_status` (008) | customers | One order's status, without name or phone |
+| `get_wait` (012) | customers | Orders waiting and rough minutes; for an order also "late" |
+| `link_telegram_chat`, `claim_order_alert` (010) | the website | Connects a chat; gets one order's alert once |
+| `mark_not_collected` (011) | pg_cron every 5 minutes | Ready orders past the hold time become `not_collected` |
+| `check_order_change` (009) | trigger | Allows only the right status steps |
+| `touch_order`, `broadcast_order_status` (008), `set_ready_at` (011), `set_expected_ready` (012) | triggers | Keep times right and tell the customer's page about changes |
+| `owns_shop` (003), `next_queue_number` (002) | other rules | Photo storage check; next queue number |
+
+## Security rules (row-level security)
+
+- Anyone can read shops, menus and dining tables (the customer pages need them).
+- An owner can add, change and delete only their own shop, menu and tables (001, 002), and read and change only their own orders.
+- Customers never read the orders table. They use the functions above, which give out only what they need.
+- Photos and the KHQR picture are in the public `menu-photos` storage bucket, in a folder per shop; only the owner can upload there (003).
