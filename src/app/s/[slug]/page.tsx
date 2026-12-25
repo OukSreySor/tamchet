@@ -1,0 +1,126 @@
+// The customer's menu page: /s/{slug}. Customers open it from a QR code or a Facebook link.
+// No login. "?table=5" means they sit at table 5 (dine-in); no table means pickup.
+// It is built on the server, so the phone gets ready HTML and opens fast.
+
+import { Suspense } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { formatPrice, type Currency } from "@/lib/money";
+import { getDictionary, pickLang, t, type Lang } from "@/i18n";
+
+type Props = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ table?: string; lang?: string }>;
+};
+
+// Builds a link to this same page with the language changed, keeping the table.
+function langLink(slug: string, lang: Lang, table: string | null) {
+  const query = new URLSearchParams({ lang });
+  if (table) query.set("table", table);
+  return `/s/${slug}?${query.toString()}`;
+}
+
+async function Menu({ params, searchParams }: Props) {
+  await connection();
+  const { slug } = await params;
+  const query = await searchParams;
+  const lang = pickLang(query.lang);
+  const words = getDictionary(lang);
+  // A table label is short, like "5" or "A2". Anything longer is ignored.
+  const tableParam = query.table?.trim().slice(0, 10) || null;
+
+  const supabase = await createClient();
+  const { data: shop } = await supabase
+    .from("shops")
+    .select("id, name, logo_url, currency, is_open")
+    .eq("slug", slug)
+    .maybeSingle();
+  if (!shop) notFound();
+
+  // Load the drinks and check the table at the same time.
+  const [{ data: drinks }, tableResult] = await Promise.all([
+    supabase
+      .from("menu_items")
+      .select("id, name, description, photo_url, base_price")
+      .eq("shop_id", shop.id)
+      .eq("is_available", true)
+      .order("sort_order"),
+    tableParam
+      ? supabase
+          .from("dining_tables")
+          .select("label")
+          .eq("shop_id", shop.id)
+          .eq("label", tableParam)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const table = tableResult.data?.label ?? null;
+  const currency = shop.currency as Currency;
+  const otherLang: Lang = lang === "km" ? "en" : "km";
+
+  return (
+    <div lang={lang} className="flex flex-col gap-4">
+      <header className="flex items-center gap-3">
+        {shop.logo_url ? (
+          <Image src={shop.logo_url} alt="" width={56} height={56} unoptimized className="h-14 w-14 rounded-full object-cover" />
+        ) : (
+          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-200 text-xl font-bold">
+            {shop.name.charAt(0).toUpperCase()}
+          </div>
+        )}
+        <div className="flex-1">
+          <h1 className="text-xl font-bold">{shop.name}</h1>
+          <p className="text-sm text-gray-600">
+            {table ? t(words.dineIn, { table }) : words.pickup}
+          </p>
+        </div>
+        <Link href={langLink(slug, otherLang, tableParam)} className="text-sm underline">
+          {words.switchLanguage}
+        </Link>
+      </header>
+
+      {tableParam && !table ? (
+        <p className="rounded bg-yellow-50 p-3 text-sm text-yellow-800">{t(words.tableNotFound, { table: tableParam })}</p>
+      ) : null}
+
+      {!shop.is_open ? (
+        <p className="rounded bg-red-50 p-4 text-center font-semibold text-red-700">{words.closed}</p>
+      ) : null}
+
+      <h2 className="text-lg font-semibold">{words.menu}</h2>
+      {drinks && drinks.length > 0 ? (
+        <ul className={`flex flex-col gap-3 ${shop.is_open ? "" : "opacity-50"}`}>
+          {drinks.map((drink) => (
+            <li key={drink.id} className="flex gap-3 rounded border p-3">
+              {drink.photo_url ? (
+                <Image src={drink.photo_url} alt={drink.name} width={80} height={80} unoptimized className="h-20 w-20 rounded object-cover" />
+              ) : (
+                <div className="h-20 w-20 rounded bg-gray-100" />
+              )}
+              <div className="flex flex-1 flex-col">
+                <p className="font-semibold">{drink.name}</p>
+                {drink.description ? <p className="text-sm text-gray-600">{drink.description}</p> : null}
+                <p className="mt-auto font-semibold">{formatPrice(drink.base_price, currency)}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-gray-600">{words.empty}</p>
+      )}
+    </div>
+  );
+}
+
+export default function ShopMenuPage(props: Props) {
+  return (
+    <main className="mx-auto flex max-w-md flex-col gap-4 p-4">
+      <Suspense fallback={<p className="text-gray-500">…</p>}>
+        <Menu {...props} />
+      </Suspense>
+    </main>
+  );
+}
