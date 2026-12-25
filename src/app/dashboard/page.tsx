@@ -157,6 +157,9 @@ async function DashboardContent({ searchParams }: Props) {
           <Link href="/dashboard/menu" className="mt-2 inline-block text-sm underline">
             {words.dashboard.manageMenu}
           </Link>
+          <Link href="/dashboard/tables" className="inline-block text-sm underline">
+            {words.dashboard.manageTables}
+          </Link>
         </div>
       ) : (
         <CreateShopForm words={words} />

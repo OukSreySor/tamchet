@@ -39,7 +39,8 @@
     "shopLinkRule": "Lowercase letters, numbers and hyphens",
     "currencyUsd": "Prices in US dollars",
     "currencyKhr": "Prices in riel",
-    "createButton": "Create shop"
+    "createButton": "Create shop",
+    "manageTables": "Tables and QR codes"
   },
   "khqr": {
     "title": "KHQR code",
@@ -187,6 +188,20 @@
     "not_collected": "Not collected",
     "cancelled": "Cancelled"
   },
+  "tables": {
+    "title": "Tables and QR codes",
+    "help": "Print a QR for each table. Customers scan it and their order is marked for that table.",
+    "addLabel": "Table numbers",
+    "addPlaceholder": "e.g. 5, or 1-10 for many",
+    "addButton": "Add tables",
+    "pickupTitle": "Pickup / counter",
+    "pickupHelp": "For the counter or your Facebook page. Orders from it are pickup.",
+    "tableName": "Table {label}",
+    "download": "Download",
+    "print": "Print all",
+    "scanToOrder": "Scan to order",
+    "none": "No tables yet."
+  },
   "errors": {
     "generic": "Something went wrong. Please try again.",
     "reload": "Something went wrong. Please reload the page.",
@@ -221,6 +236,8 @@
     "emailTaken": "This email already has an account. Log in instead.",
     "weakPassword": "Password must be at least 6 characters.",
     "confirmEmail": "Please confirm your email first, then log in.",
-    "tooMany": "Too many tries. Wait a minute and try again."
+    "tooMany": "Too many tries. Wait a minute and try again.",
+    "tableLabel": "Write a table number or name, up to 20 characters.",
+    "tooManyTables": "You can add up to 50 tables at a time."
   }
 }

@@ -69,7 +69,7 @@ These rules keep the app easy to grow later without rewriting it:
 src/
   app/
     s/[slug]/          customer shop page, builder, checkout, status
-    dashboard/         shop owner pages (menu manager, orders, sales)
+    dashboard/         shop owner pages (menu manager, orders, sales, table QR codes)
   lib/
     supabase/          Supabase clients (browser and server)
     orders/            createOrder, price calculation, status rules
