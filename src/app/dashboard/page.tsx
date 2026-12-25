@@ -61,6 +61,9 @@ async function DashboardContent({ searchParams }: Props) {
           <p className="text-lg font-semibold">{shop.name}</p>
           <p className="text-sm">Customer link: /s/{shop.slug}</p>
           <p className="text-sm">Currency: {shop.currency}</p>
+          <Link href="/dashboard/orders" className="mt-3 block rounded bg-black p-3 text-center font-semibold text-white">
+            Open order screen
+          </Link>
           <form action={updateShopColour} className="mt-2 flex items-center gap-2 text-sm">
             <label htmlFor="brand_color">Cup colour</label>
             <input id="brand_color" name="brand_color" type="color" defaultValue={shop.brand_color} className="h-8 w-12" />
