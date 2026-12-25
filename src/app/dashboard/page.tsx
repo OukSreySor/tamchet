@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "../login/actions";
-import { createShop } from "./actions";
+import { createShop, updateShopColour } from "./actions";
 
 type Props = { searchParams: Promise<{ error?: string }> };
 
@@ -46,7 +46,7 @@ async function DashboardContent({ searchParams }: Props) {
 
   const { data: shop } = await supabase
     .from("shops")
-    .select("name, slug, currency")
+    .select("name, slug, currency, brand_color")
     .eq("owner_id", user.id)
     .maybeSingle();
 
@@ -60,6 +60,11 @@ async function DashboardContent({ searchParams }: Props) {
           <p className="text-lg font-semibold">{shop.name}</p>
           <p className="text-sm">Customer link: /s/{shop.slug}</p>
           <p className="text-sm">Currency: {shop.currency}</p>
+          <form action={updateShopColour} className="mt-2 flex items-center gap-2 text-sm">
+            <label htmlFor="brand_color">Cup colour</label>
+            <input id="brand_color" name="brand_color" type="color" defaultValue={shop.brand_color} className="h-8 w-12" />
+            <button className="rounded border px-2 py-1">Save</button>
+          </form>
           <Link href="/dashboard/menu" className="mt-2 inline-block text-sm underline">
             Manage menu
           </Link>
