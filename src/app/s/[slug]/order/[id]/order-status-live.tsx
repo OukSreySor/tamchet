@@ -97,7 +97,8 @@ export function OrderStatusLive({ slug, initial, shop, words, menuLink }: Props)
         {order.status === "cancelled" && order.cancelReason ? (
           <p className="text-sm text-red-700">{t(words.cancelReason, { reason: order.cancelReason })}</p>
         ) : null}
-        <p className="text-sm text-gray-600">{howToGet}</p>
+        {/* Where and when only matter while the order is still going */}
+        {!finished ? <p className="text-sm text-gray-600">{howToGet}</p> : null}
       </section>
 
       {/* Progress line: received > making > ready > collected */}
@@ -118,9 +119,16 @@ export function OrderStatusLive({ slug, initial, shop, words, menuLink }: Props)
       {/* Payment */}
       {order.status !== "cancelled" ? (
         <section className="flex flex-col items-center gap-2 rounded border p-3 text-center">
-          <p className={`font-semibold ${order.paymentStatus === "paid" ? "text-green-700" : ""}`}>
-            {order.paymentStatus === "paid" ? words.paid : words.notPaid}
-          </p>
+          {order.paymentStatus === "paid" ? (
+            <p className="flex items-center gap-2 rounded-full bg-green-600 px-4 py-2 text-lg font-bold text-white">
+              <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-green-600">
+                ✓
+              </span>
+              {words.paid}
+            </p>
+          ) : (
+            <p className="rounded-full bg-amber-100 px-4 py-1 font-semibold text-amber-800">{words.notPaid}</p>
+          )}
           {order.paymentStatus === "unpaid" && order.paymentMethod === "khqr" && shop.khqrUrl ? (
             <>
               <Image src={shop.khqrUrl} alt="KHQR" width={240} height={240} unoptimized className="h-60 w-60 object-contain" />
