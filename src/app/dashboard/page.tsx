@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -59,6 +60,9 @@ async function DashboardContent({ searchParams }: Props) {
           <p className="text-lg font-semibold">{shop.name}</p>
           <p className="text-sm">Customer link: /s/{shop.slug}</p>
           <p className="text-sm">Currency: {shop.currency}</p>
+          <Link href="/dashboard/menu" className="mt-2 inline-block text-sm underline">
+            Manage menu
+          </Link>
         </div>
       ) : (
         <CreateShopForm error={error} />
