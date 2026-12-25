@@ -71,6 +71,23 @@ export async function updateShopColour(formData: FormData) {
   redirect("/dashboard");
 }
 
+// How long a ready order waits before it counts as not collected (issue #15).
+export async function updateHoldMinutes(formData: FormData) {
+  const minutes = Number(formData.get("hold_minutes"));
+  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 240) backWithError("Hold time must be 5 to 240 minutes.");
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const { error } = await supabase.from("shops").update({ hold_minutes: minutes }).eq("owner_id", user.id);
+  if (error) backWithError(error.message);
+
+  redirect("/dashboard");
+}
+
 // ---------- KHQR code (the shop's own payment QR) ----------
 
 type Result = { error?: string };
