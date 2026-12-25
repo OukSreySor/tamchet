@@ -24,6 +24,7 @@ type Row = {
   cancel_reason: string | null;
   total: number;
   created_at: string;
+  ready_at: string | null;
   dining_tables: { label: string } | null;
   order_items: { item_name: string; quantity: number; order_item_options: { option_name: string }[] }[];
 };
@@ -36,19 +37,34 @@ async function OrdersContent() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: shop } = await supabase.from("shops").select("id, name, currency").eq("owner_id", user.id).maybeSingle();
+  const { data: shop } = await supabase.from("shops").select("id, name, currency, hold_minutes").eq("owner_id", user.id).maybeSingle();
   if (!shop) redirect("/dashboard");
 
   const { data } = await supabase
     .from("orders")
     .select(
-      "id, queue_number, status, payment_status, payment_method, order_type, pickup_at, customer_name, customer_phone, cancel_reason, total, created_at, dining_tables(label), order_items(item_name, quantity, order_item_options(option_name))",
+      "id, queue_number, status, payment_status, payment_method, order_type, pickup_at, customer_name, customer_phone, cancel_reason, total, created_at, ready_at, dining_tables(label), order_items(item_name, quantity, order_item_options(option_name))",
     )
     .eq("shop_id", shop.id)
     .eq("order_date", cambodiaToday(new Date()))
     .order("queue_number");
 
-  const orders: BoardOrder[] = ((data ?? []) as unknown as Row[]).map((row) => ({
+  const rows = (data ?? []) as unknown as Row[];
+
+  // Repeat no-shows: how many orders each of today's phone numbers never collected (any day).
+  const phones = [...new Set(rows.map((row) => row.customer_phone).filter((phone): phone is string => !!phone))];
+  const noShows = new Map<string, number>();
+  if (phones.length > 0) {
+    const { data: missed } = await supabase
+      .from("orders")
+      .select("customer_phone")
+      .eq("shop_id", shop.id)
+      .eq("status", "not_collected")
+      .in("customer_phone", phones);
+    for (const order of missed ?? []) noShows.set(order.customer_phone, (noShows.get(order.customer_phone) ?? 0) + 1);
+  }
+
+  const orders: BoardOrder[] = rows.map((row) => ({
     id: row.id,
     queueNumber: row.queue_number,
     status: row.status,
@@ -62,6 +78,9 @@ async function OrdersContent() {
     cancelReason: row.cancel_reason,
     total: row.total,
     createdAt: row.created_at,
+    readyAt: row.ready_at,
+    // Not counting this order itself when it is the one not collected.
+    noShows: (row.customer_phone ? (noShows.get(row.customer_phone) ?? 0) : 0) - (row.status === "not_collected" ? 1 : 0),
     items: row.order_items.map((item) => ({
       name: item.item_name,
       quantity: item.quantity,
@@ -72,7 +91,7 @@ async function OrdersContent() {
   return (
     <>
       <h1 className="text-2xl font-bold">Orders · {shop.name}</h1>
-      <OrdersBoard shopId={shop.id} currency={shop.currency as Currency} orders={orders} />
+      <OrdersBoard shopId={shop.id} currency={shop.currency as Currency} holdMinutes={shop.hold_minutes} orders={orders} />
     </>
   );
 }
