@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "../login/actions";
 import { createShop, updateShopColour } from "./actions";
+import { KhqrUpload } from "./khqr-upload";
 
 type Props = { searchParams: Promise<{ error?: string }> };
 
@@ -46,7 +47,7 @@ async function DashboardContent({ searchParams }: Props) {
 
   const { data: shop } = await supabase
     .from("shops")
-    .select("name, slug, currency, brand_color")
+    .select("id, name, slug, currency, brand_color, khqr_url")
     .eq("owner_id", user.id)
     .maybeSingle();
 
@@ -65,6 +66,7 @@ async function DashboardContent({ searchParams }: Props) {
             <input id="brand_color" name="brand_color" type="color" defaultValue={shop.brand_color} className="h-8 w-12" />
             <button className="rounded border px-2 py-1">Save</button>
           </form>
+          <KhqrUpload shopId={shop.id} khqrUrl={shop.khqr_url} />
           <Link href="/dashboard/menu" className="mt-2 inline-block text-sm underline">
             Manage menu
           </Link>

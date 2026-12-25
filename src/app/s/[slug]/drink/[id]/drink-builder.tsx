@@ -25,7 +25,7 @@ type Props = {
   drink: { id: string; name: string; description: string | null; basePrice: number };
   groups: BuilderGroup[];
   words: Dictionary;
-  menuLink: string;
+  checkoutLink: string;
 };
 
 // The small line under a group's name: "Pick 1", "Pick 1 to 2", "Optional, up to 3".
@@ -35,7 +35,7 @@ function groupRule(group: BuilderGroup, words: Dictionary) {
   return t(words.pickRange, { min: String(group.min_select), max: String(group.max_select) });
 }
 
-export function DrinkBuilder({ shop, drink, groups, words, menuLink }: Props) {
+export function DrinkBuilder({ shop, drink, groups, words, checkoutLink }: Props) {
   const [picks, setPicks] = useState(() => defaultPicks(groups));
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
@@ -130,8 +130,8 @@ export function DrinkBuilder({ shop, drink, groups, words, menuLink }: Props) {
       {added ? (
         <p className="rounded bg-green-50 p-3 text-center text-green-800">
           {words.added}{" "}
-          <Link href={menuLink} className="underline">
-            {words.backToMenu}
+          <Link href={checkoutLink} className="underline">
+            {words.viewOrderShort}
           </Link>
         </p>
       ) : null}
