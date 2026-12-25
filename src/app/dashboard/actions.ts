@@ -2,14 +2,22 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import type { OwnerError } from "@/i18n/owner";
 import { createClient } from "@/lib/supabase/server";
 import { PHOTO_BUCKET, photoPathFromUrl } from "@/lib/photos";
 
 // A shop link like /s/cha-tea: lowercase letters, numbers and hyphens, 3 to 30 long.
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-function backWithError(message: string): never {
-  redirect("/dashboard?error=" + encodeURIComponent(message));
+// Sends the owner back with an error word from the translation files (owner-en.json "errors").
+function backWithError(key: OwnerError): never {
+  redirect("/dashboard?error=" + key);
+}
+
+// A database error the owner can't fix: keep the details in the server log, show the general message.
+function databaseError(error: { message: string }): never {
+  console.error(error.message);
+  backWithError("generic");
 }
 
 export async function createShop(formData: FormData) {
@@ -18,11 +26,11 @@ export async function createShop(formData: FormData) {
   const currency = String(formData.get("currency") ?? "USD");
 
   // Check on the server too: the browser's checks can be skipped.
-  if (name.length < 2 || name.length > 60) backWithError("Shop name must be 2 to 60 characters.");
+  if (name.length < 2 || name.length > 60) backWithError("shopName");
   if (slug.length < 3 || slug.length > 30 || !SLUG_PATTERN.test(slug)) {
-    backWithError("Shop link can use a-z, 0-9 and hyphens, 3 to 30 characters.");
+    backWithError("shopLink");
   }
-  if (currency !== "USD" && currency !== "KHR") backWithError("Pick USD or KHR.");
+  if (currency !== "USD" && currency !== "KHR") backWithError("currency");
 
   const supabase = await createClient();
   const {
@@ -44,8 +52,8 @@ export async function createShop(formData: FormData) {
 
   if (error) {
     // 23505 = Postgres "unique value already used", here: the slug.
-    if (error.code === "23505") backWithError("That shop link is taken. Try another.");
-    backWithError(error.message);
+    if (error.code === "23505") backWithError("linkTaken");
+    databaseError(error);
   }
 
   redirect("/dashboard");
@@ -56,7 +64,7 @@ const COLOUR_PATTERN = /^#[0-9a-f]{6}$/;
 
 export async function updateShopColour(formData: FormData) {
   const colour = String(formData.get("brand_color") ?? "").trim().toLowerCase();
-  if (!COLOUR_PATTERN.test(colour)) backWithError("Pick a colour.");
+  if (!COLOUR_PATTERN.test(colour)) backWithError("colour");
 
   const supabase = await createClient();
   const {
@@ -66,7 +74,7 @@ export async function updateShopColour(formData: FormData) {
 
   // Only the owner's own shop changes (the database rules check this too).
   const { error } = await supabase.from("shops").update({ brand_color: colour }).eq("owner_id", user.id);
-  if (error) backWithError(error.message);
+  if (error) databaseError(error);
 
   redirect("/dashboard");
 }
@@ -74,7 +82,7 @@ export async function updateShopColour(formData: FormData) {
 // How long a ready order waits before it counts as not collected (issue #15).
 export async function updateHoldMinutes(formData: FormData) {
   const minutes = Number(formData.get("hold_minutes"));
-  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 240) backWithError("Hold time must be 5 to 240 minutes.");
+  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 240) backWithError("holdMinutes");
 
   const supabase = await createClient();
   const {
@@ -83,7 +91,7 @@ export async function updateHoldMinutes(formData: FormData) {
   if (!user) redirect("/login");
 
   const { error } = await supabase.from("shops").update({ hold_minutes: minutes }).eq("owner_id", user.id);
-  if (error) backWithError(error.message);
+  if (error) databaseError(error);
 
   redirect("/dashboard");
 }
@@ -91,7 +99,7 @@ export async function updateHoldMinutes(formData: FormData) {
 // Rough minutes to make one drink, for the customer's wait time (issue #17).
 export async function updateMinutesPerDrink(formData: FormData) {
   const minutes = Number(formData.get("avg_minutes_per_item"));
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 30) backWithError("Minutes per drink must be 1 to 30.");
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 30) backWithError("minutesPerDrink");
 
   const supabase = await createClient();
   const {
@@ -100,14 +108,14 @@ export async function updateMinutesPerDrink(formData: FormData) {
   if (!user) redirect("/login");
 
   const { error } = await supabase.from("shops").update({ avg_minutes_per_item: minutes }).eq("owner_id", user.id);
-  if (error) backWithError(error.message);
+  if (error) databaseError(error);
 
   redirect("/dashboard");
 }
 
 // ---------- KHQR code (the shop's own payment QR) ----------
 
-type Result = { error?: string };
+type Result = { error?: OwnerError };
 
 async function getMyShopForKhqr() {
   const supabase = await createClient();
@@ -130,11 +138,14 @@ export async function setShopKhqr(path: string): Promise<Result> {
   const { supabase, shop } = await getMyShopForKhqr();
   // The file must be in this shop's folder and named like khqr-1735100000000.png.
   const expected = new RegExp(`^${shop.id}/khqr-\\d+\\.png$`);
-  if (!expected.test(path)) return { error: "Something went wrong. Please try again." };
+  if (!expected.test(path)) return { error: "generic" };
 
   const { data } = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path);
   const { error } = await supabase.from("shops").update({ khqr_url: data.publicUrl }).eq("id", shop.id);
-  if (error) return { error: error.message };
+  if (error) {
+    console.error(error.message);
+    return { error: "generic" };
+  }
 
   await deleteOldKhqr(supabase, shop.khqr_url);
   revalidatePath("/dashboard");
@@ -144,7 +155,10 @@ export async function setShopKhqr(path: string): Promise<Result> {
 export async function removeShopKhqr(): Promise<Result> {
   const { supabase, shop } = await getMyShopForKhqr();
   const { error } = await supabase.from("shops").update({ khqr_url: null }).eq("id", shop.id);
-  if (error) return { error: error.message };
+  if (error) {
+    console.error(error.message);
+    return { error: "generic" };
+  }
 
   await deleteOldKhqr(supabase, shop.khqr_url);
   revalidatePath("/dashboard");

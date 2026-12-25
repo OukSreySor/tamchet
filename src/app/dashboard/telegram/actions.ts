@@ -5,9 +5,18 @@
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { t } from "@/i18n";
+import { getOwnerWords, type OwnerWords } from "@/i18n/owner";
+import { getOwnerLang } from "@/lib/owner-lang";
 import { sendTelegram, takeStartMessages } from "@/lib/telegram";
 
-export type TelegramResult = { message: string; ok: boolean } | null;
+// message is a word from the "telegram" or "errors" part of the translation files.
+export type TelegramResult = { message: TelegramMessage; ok: boolean } | null;
+type TelegramMessage = "connected" | "notFoundYet" | "notConnected" | "testSent" | "testFailed" | "logInAgain";
+
+async function ownerWords(): Promise<OwnerWords> {
+  return getOwnerWords(await getOwnerLang());
+}
 
 async function ownShop() {
   const supabase = await createClient();
@@ -34,7 +43,8 @@ export async function startTelegramLink(): Promise<void> {
 // "I pressed Start": read what people sent the bot and connect the chats with a valid code.
 export async function checkTelegramLink(): Promise<TelegramResult> {
   const own = await ownShop();
-  if (!own) return { ok: false, message: "Please log in again." };
+  if (!own) return { ok: false, message: "logInAgain" };
+  const words = await ownerWords();
 
   let connectedHere = false;
   for (const start of await takeStartMessages()) {
@@ -44,23 +54,24 @@ export async function checkTelegramLink(): Promise<TelegramResult> {
       p_chat_title: start.chatTitle,
     });
     if (typeof shopName !== "string") continue; // wrong or old code
-    await sendTelegram(start.chatId, `✅ TamChet: new orders for ${shopName} will show up here.`);
+    await sendTelegram(start.chatId, t(words.alert.welcome, { shop: shopName }));
     if (shopName === own.shop.name) connectedHere = true;
   }
   revalidatePath("/dashboard");
-  if (connectedHere) return { ok: true, message: "Connected. Check Telegram for the welcome message." };
-  return { ok: false, message: "Not found yet. Press Start in Telegram first, then check again." };
+  if (connectedHere) return { ok: true, message: "connected" };
+  return { ok: false, message: "notFoundYet" };
 }
 
 export async function sendTelegramTest(): Promise<TelegramResult> {
   const own = await ownShop();
-  if (!own) return { ok: false, message: "Please log in again." };
+  if (!own) return { ok: false, message: "logInAgain" };
   const { data } = await own.supabase.from("shop_telegram").select("chat_id").eq("shop_id", own.shop.id).maybeSingle();
-  if (!data?.chat_id) return { ok: false, message: "Telegram is not connected." };
-  const sent = await sendTelegram(data.chat_id, `🔔 Test from TamChet: alerts for ${own.shop.name} work.`);
+  if (!data?.chat_id) return { ok: false, message: "notConnected" };
+  const words = await ownerWords();
+  const sent = await sendTelegram(data.chat_id, t(words.alert.test, { shop: own.shop.name }));
   return sent
-    ? { ok: true, message: "Sent. Check Telegram." }
-    : { ok: false, message: "Telegram did not take it. If you removed the bot from the chat, connect again." };
+    ? { ok: true, message: "testSent" }
+    : { ok: false, message: "testFailed" };
 }
 
 export async function disconnectTelegram(): Promise<void> {

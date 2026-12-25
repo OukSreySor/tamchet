@@ -22,3 +22,4 @@ export function getDictionary(lang: Lang): Dictionary {
 export function t(text: string, values: Record<string, string> = {}): string {
   return text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? `{${key}}`);
 }
+
