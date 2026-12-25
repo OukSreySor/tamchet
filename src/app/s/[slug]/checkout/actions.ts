@@ -5,10 +5,14 @@
 // database function place_order (supabase/007_place_order.sql) to check everything
 // again, work out the price, give the queue number and save the order in one step.
 // The phone never sends a price, and nothing it sends is trusted.
+// After the order is saved, the shop gets a Telegram message (issue #14).
 
-import { connection } from "next/server";
+import { headers } from "next/headers";
+import { after, connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { checkCheckout, type CheckoutError } from "@/lib/checkout";
+import { sendTelegram } from "@/lib/telegram";
+import { orderAlertText, type OrderAlert } from "@/lib/telegram-message";
 
 export type PlaceOrderResult =
   | { ok: true; orderId: string; queueNumber: number; total: number }
@@ -29,5 +33,16 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     return { ok: false, error: (KNOWN_ERRORS.includes(word) ? word : "errorGeneric") as CheckoutError | "closed" };
   }
   const saved = data as { orderId: string; queueNumber: number; total: number };
+
+  // Tell the shop on Telegram, after the customer already has their answer, so a slow
+  // or broken Telegram never slows down or fails the order.
+  const origin = (await headers()).get("origin");
+  after(async () => {
+    const { data: alert } = await supabase.rpc("claim_order_alert", { p_order_id: saved.orderId });
+    if (!alert) return; // shop has no Telegram chat, or it was already sent
+    const orderScreen = origin ? `${origin}/dashboard/orders` : null;
+    await sendTelegram((alert as OrderAlert).chatId, orderAlertText(alert as OrderAlert, orderScreen));
+  });
+
   return { ok: true, orderId: saved.orderId, queueNumber: saved.queueNumber, total: saved.total };
 }
