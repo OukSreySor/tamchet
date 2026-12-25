@@ -88,6 +88,23 @@ export async function updateHoldMinutes(formData: FormData) {
   redirect("/dashboard");
 }
 
+// Rough minutes to make one drink, for the customer's wait time (issue #17).
+export async function updateMinutesPerDrink(formData: FormData) {
+  const minutes = Number(formData.get("avg_minutes_per_item"));
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 30) backWithError("Minutes per drink must be 1 to 30.");
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const { error } = await supabase.from("shops").update({ avg_minutes_per_item: minutes }).eq("owner_id", user.id);
+  if (error) backWithError(error.message);
+
+  redirect("/dashboard");
+}
+
 // ---------- KHQR code (the shop's own payment QR) ----------
 
 type Result = { error?: string };

@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { formatPrice, type Currency } from "@/lib/money";
 import { getDictionary, pickLang, t } from "@/i18n";
 import { shopLink } from "@/lib/links";
+import { levelColour, levelWords, shopWaitLine, type WaitInfo } from "@/lib/wait";
 import { CartBar } from "./cart-bar";
 import { LangToggle } from "./lang-toggle";
 
@@ -37,8 +38,8 @@ async function Menu({ params, searchParams }: Props) {
     .maybeSingle();
   if (!shop) notFound();
 
-  // Load the drinks and check the table at the same time.
-  const [{ data: drinks }, tableResult] = await Promise.all([
+  // Load the drinks, check the table and ask how busy the shop is, all at the same time.
+  const [{ data: drinks }, tableResult, { data: wait }] = await Promise.all([
     supabase
       .from("menu_items")
       .select("id, name, description, photo_url, base_price")
@@ -53,7 +54,9 @@ async function Menu({ params, searchParams }: Props) {
           .eq("label", tableParam)
           .maybeSingle()
       : Promise.resolve({ data: null }),
+    supabase.rpc("get_wait", { p_slug: slug }),
   ]);
+  const busy = wait as WaitInfo | null;
   const table = tableResult.data?.label ?? null;
   const currency = shop.currency as Currency;
   const keep = { table: tableParam, lang: query.lang ? lang : null };
@@ -83,6 +86,14 @@ async function Menu({ params, searchParams }: Props) {
 
       {!shop.is_open ? (
         <p className="rounded bg-red-50 p-4 text-center font-semibold text-red-700">{words.closed}</p>
+      ) : null}
+
+      {shop.is_open && busy ? (
+        <p className="flex items-center gap-2 rounded border p-3 text-sm">
+          <span aria-hidden="true" className={`h-3 w-3 rounded-full ${levelColour(busy.level)}`} />
+          <span className="font-semibold">{levelWords(busy.level, words)}</span>
+          <span className="text-gray-600">· {shopWaitLine(busy, words)}</span>
+        </p>
       ) : null}
 
       <h2 className="text-lg font-semibold">{words.menu}</h2>

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "../login/actions";
-import { createShop, updateHoldMinutes, updateShopColour } from "./actions";
+import { createShop, updateHoldMinutes, updateMinutesPerDrink, updateShopColour } from "./actions";
 import { KhqrUpload } from "./khqr-upload";
 import { TelegramAlerts } from "./telegram/telegram-alerts";
 import { botUsername } from "@/lib/telegram";
@@ -60,7 +60,7 @@ async function DashboardContent({ searchParams }: Props) {
 
   const { data: shop } = await supabase
     .from("shops")
-    .select("id, name, slug, currency, brand_color, khqr_url, hold_minutes")
+    .select("id, name, slug, currency, brand_color, khqr_url, hold_minutes, avg_minutes_per_item")
     .eq("owner_id", user.id)
     .maybeSingle();
 
@@ -119,6 +119,19 @@ async function DashboardContent({ searchParams }: Props) {
               className="w-16 rounded border p-1"
             />
             <span>min</span>
+            <button className="rounded border px-2 py-1">Save</button>
+          </form>
+          <form action={updateMinutesPerDrink} className="mt-2 flex items-center gap-2 text-sm">
+            <label htmlFor="avg_minutes_per_item">Minutes to make one drink</label>
+            <input
+              id="avg_minutes_per_item"
+              name="avg_minutes_per_item"
+              type="number"
+              min={1}
+              max={30}
+              defaultValue={shop.avg_minutes_per_item}
+              className="w-16 rounded border p-1"
+            />
             <button className="rounded border px-2 py-1">Save</button>
           </form>
           <KhqrUpload shopId={shop.id} khqrUrl={shop.khqr_url} />
