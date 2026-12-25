@@ -10,18 +10,13 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { formatPrice, type Currency } from "@/lib/money";
 import { getDictionary, pickLang, t, type Lang } from "@/i18n";
+import { shopLink } from "@/lib/links";
 
 type Props = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ table?: string; lang?: string }>;
 };
 
-// Builds a link to this same page with the language changed, keeping the table.
-function langLink(slug: string, lang: Lang, table: string | null) {
-  const query = new URLSearchParams({ lang });
-  if (table) query.set("table", table);
-  return `/s/${slug}?${query.toString()}`;
-}
 
 async function Menu({ params, searchParams }: Props) {
   await connection();
@@ -77,7 +72,10 @@ async function Menu({ params, searchParams }: Props) {
             {table ? t(words.dineIn, { table }) : words.pickup}
           </p>
         </div>
-        <Link href={langLink(slug, otherLang, tableParam)} className="text-sm underline">
+        <Link
+          href={shopLink(slug, "", { table: tableParam, lang: otherLang })}
+          className="shrink-0 rounded-full border border-gray-400 bg-white px-3 py-1 text-sm font-medium text-gray-900 active:bg-gray-100"
+        >
           {words.switchLanguage}
         </Link>
       </header>
@@ -94,17 +92,22 @@ async function Menu({ params, searchParams }: Props) {
       {drinks && drinks.length > 0 ? (
         <ul className={`flex flex-col gap-3 ${shop.is_open ? "" : "opacity-50"}`}>
           {drinks.map((drink) => (
-            <li key={drink.id} className="flex gap-3 rounded border p-3">
-              {drink.photo_url ? (
-                <Image src={drink.photo_url} alt={drink.name} width={80} height={80} unoptimized className="h-20 w-20 rounded object-cover" />
-              ) : (
-                <div className="h-20 w-20 rounded bg-gray-100" />
-              )}
-              <div className="flex flex-1 flex-col">
-                <p className="font-semibold">{drink.name}</p>
-                {drink.description ? <p className="text-sm text-gray-600">{drink.description}</p> : null}
-                <p className="mt-auto font-semibold">{formatPrice(drink.base_price, currency)}</p>
-              </div>
+            <li key={drink.id}>
+              <Link
+                href={shopLink(slug, `/drink/${drink.id}`, { table: tableParam, lang: query.lang ? lang : null })}
+                className="flex gap-3 rounded border p-3 active:bg-gray-50"
+              >
+                {drink.photo_url ? (
+                  <Image src={drink.photo_url} alt={drink.name} width={80} height={80} unoptimized className="h-20 w-20 rounded object-cover" />
+                ) : (
+                  <div className="h-20 w-20 rounded bg-gray-100" />
+                )}
+                <div className="flex flex-1 flex-col">
+                  <p className="font-semibold">{drink.name}</p>
+                  {drink.description ? <p className="text-sm text-gray-600">{drink.description}</p> : null}
+                  <p className="mt-auto font-semibold">{formatPrice(drink.base_price, currency)}</p>
+                </div>
+              </Link>
             </li>
           ))}
         </ul>
@@ -117,10 +120,14 @@ async function Menu({ params, searchParams }: Props) {
 
 export default function ShopMenuPage(props: Props) {
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-4 p-4">
-      <Suspense fallback={<p className="text-gray-500">…</p>}>
-        <Menu {...props} />
-      </Suspense>
-    </main>
+    // Customer pages always use a light page with dark text, even when the phone is in
+    // dark mode, so every word and button stays easy to read.
+    <div className="min-h-screen bg-white text-gray-900" style={{ colorScheme: "light" }}>
+      <main className="mx-auto flex max-w-md flex-col gap-4 p-4">
+        <Suspense fallback={<p className="text-gray-500">…</p>}>
+          <Menu {...props} />
+        </Suspense>
+      </main>
+    </div>
   );
 }

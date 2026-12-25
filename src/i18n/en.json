@@ -5,5 +5,18 @@
   "tableNotFound": "We couldn't find table {table}. You can still order for pickup.",
   "closed": "This shop is closed right now. Please come back later.",
   "empty": "No drinks on the menu yet.",
-  "switchLanguage": "ភាសាខ្មែរ"
+  "switchLanguage": "ភាសាខ្មែរ",
+  "backToMenu": "Back to menu",
+  "quantity": "Quantity",
+  "total": "Total",
+  "addToOrder": "Add to order",
+  "added": "Added to your order.",
+  "finishChoices": "Please finish your choices above.",
+  "mustPick": "Pick {n}",
+  "pickRange": "Pick {min} to {max}",
+  "optionalUpTo": "Optional, up to {max}",
+  "tooFew": "Please pick {n} here.",
+  "notAvailable": "This drink isn't available right now.",
+  "less": "Less",
+  "more": "More"
 }

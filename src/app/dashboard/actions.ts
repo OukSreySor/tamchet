@@ -48,3 +48,23 @@ export async function createShop(formData: FormData) {
 
   redirect("/dashboard");
 }
+
+// A colour like #8b5e3c (what the browser's colour picker sends).
+const COLOUR_PATTERN = /^#[0-9a-f]{6}$/;
+
+export async function updateShopColour(formData: FormData) {
+  const colour = String(formData.get("brand_color") ?? "").trim().toLowerCase();
+  if (!COLOUR_PATTERN.test(colour)) backWithError("Pick a colour.");
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  // Only the owner's own shop changes (the database rules check this too).
+  const { error } = await supabase.from("shops").update({ brand_color: colour }).eq("owner_id", user.id);
+  if (error) backWithError(error.message);
+
+  redirect("/dashboard");
+}
