@@ -8,7 +8,8 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { priceHint, toSmallestUnit, type Currency } from "@/lib/money";
+import { toSmallestUnit, type Currency } from "@/lib/money";
+import type { OwnerError } from "@/i18n/owner";
 import { checkPickLimits, isPreviewLayer, isUuid } from "@/lib/menu";
 import { PHOTO_BUCKET, photoPathFromUrl } from "@/lib/photos";
 
@@ -21,9 +22,16 @@ function text(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
 }
 
-// Sends the owner back to the page with a message shown in red.
-function backWithError(path: string, message: string): never {
-  redirect(path + "?error=" + encodeURIComponent(message));
+// Sends the owner back to the page with an error word from the translation files
+// (owner-en.json "errors"), shown in red.
+function backWithError(path: string, key: OwnerError): never {
+  redirect(path + "?error=" + key);
+}
+
+// A database error the owner can't fix: keep the details in the server log, show the general message.
+function databaseError(path: string, error: { message: string }): never {
+  console.error(error.message);
+  backWithError(path, "generic");
 }
 
 // Reloads the page so it shows the new data.
@@ -59,18 +67,19 @@ type Supabase = Awaited<ReturnType<typeof getMyShop>>["supabase"];
 // Reads an id from the form and checks it looks like a real id.
 function idFrom(formData: FormData, key: string, path: string): string {
   const id = text(formData, key);
-  if (!isUuid(id)) backWithError(path, "Something went wrong. Please reload the page.");
+  if (!isUuid(id)) backWithError(path, "reload");
   return id;
 }
 
-// Name rules shared by drinks, groups and options.
-function checkName(name: string, label: string, path: string, max = 60) {
-  if (name.length < 1 || name.length > max) backWithError(path, `${label} must be 1 to ${max} characters.`);
+// Name rules shared by drinks (1 to 60 characters), groups and options (1 to 40).
+function checkName(name: string, key: "drinkName" | "groupName" | "optionName", path: string) {
+  const max = key === "drinkName" ? 60 : 40;
+  if (name.length < 1 || name.length > max) backWithError(path, key);
 }
 
 function readPrice(formData: FormData, key: string, currency: Currency, path: string): number {
   const price = toSmallestUnit(text(formData, key), currency);
-  if (price === null) backWithError(path, `Price must be ${priceHint(currency)}.`);
+  if (price === null) backWithError(path, currency === "USD" ? "priceUsd" : "priceKhr");
   return price;
 }
 
@@ -105,7 +114,7 @@ async function move(
     .eq(parentColumn, parentId)
     .order("sort_order")
     .order("id");
-  if (error) backWithError(path, error.message);
+  if (error) databaseError(path, error);
 
   const ids = (rows ?? []).map((row) => row.id as string);
   const from = ids.indexOf(id);
@@ -122,7 +131,7 @@ async function move(
       .update({ sort_order: index })
       .eq("id", rowId)
       .eq("shop_id", shopId);
-    if (updateError) backWithError(path, updateError.message);
+    if (updateError) databaseError(path, updateError);
   }
   done(path);
 }
@@ -135,7 +144,7 @@ async function checkDrinkIsMine(supabase: Supabase, shopId: string, drinkId: str
     .eq("id", drinkId)
     .eq("shop_id", shopId)
     .maybeSingle();
-  if (!data) backWithError(MENU, "That drink was not found.");
+  if (!data) backWithError(MENU, "drinkNotFound");
 }
 
 // Finds a group of this shop, so we know which drink page to go back to.
@@ -146,7 +155,7 @@ async function getMyGroup(supabase: Supabase, shopId: string, groupId: string, p
     .eq("id", groupId)
     .eq("shop_id", shopId)
     .maybeSingle();
-  if (!data) backWithError(path, "That option group was not found.");
+  if (!data) backWithError(path, "groupNotFound");
   return data as { id: string; menu_item_id: string };
 }
 
@@ -155,8 +164,8 @@ async function getMyGroup(supabase: Supabase, shopId: string, groupId: string, p
 export async function addDrink(formData: FormData) {
   const name = text(formData, "name");
   const description = text(formData, "description");
-  checkName(name, "Drink name", MENU);
-  if (description.length > 200) backWithError(MENU, "Description can be 200 characters at most.");
+  checkName(name, "drinkName", MENU);
+  if (description.length > 200) backWithError(MENU, "description");
 
   const { supabase, shop } = await getMyShop();
   const basePrice = readPrice(formData, "price", shop.currency, MENU);
@@ -173,7 +182,7 @@ export async function addDrink(formData: FormData) {
     })
     .select("id")
     .single();
-  if (error) backWithError(MENU, error.message);
+  if (error) databaseError(MENU, error);
 
   // Go straight to the new drink, where the owner adds size, sugar, toppings...
   revalidatePath(MENU);
@@ -185,8 +194,8 @@ export async function updateDrink(formData: FormData) {
   const path = drinkPage(id);
   const name = text(formData, "name");
   const description = text(formData, "description");
-  checkName(name, "Drink name", path);
-  if (description.length > 200) backWithError(path, "Description can be 200 characters at most.");
+  checkName(name, "drinkName", path);
+  if (description.length > 200) backWithError(path, "description");
 
   const { supabase, shop } = await getMyShop();
   const basePrice = readPrice(formData, "price", shop.currency, path);
@@ -196,7 +205,7 @@ export async function updateDrink(formData: FormData) {
     .update({ name, description: description || null, base_price: basePrice })
     .eq("id", id)
     .eq("shop_id", shop.id);
-  if (error) backWithError(path, error.message);
+  if (error) databaseError(path, error);
   done(path);
 }
 
@@ -210,7 +219,7 @@ export async function toggleDrink(formData: FormData) {
     .update({ is_available: makeAvailable })
     .eq("id", id)
     .eq("shop_id", shop.id);
-  if (error) backWithError(MENU, error.message);
+  if (error) databaseError(MENU, error);
   done(MENU);
 }
 
@@ -228,7 +237,7 @@ export async function deleteDrink(formData: FormData) {
   // Its option groups and options are deleted too (on delete cascade).
   // Old orders keep working: they saved a copy of the name and price.
   const { error } = await supabase.from("menu_items").delete().eq("id", id).eq("shop_id", shop.id);
-  if (error) backWithError(MENU, error.message);
+  if (error) databaseError(MENU, error);
 
   // Delete its photo file too, so it doesn't use storage space.
   await deletePhotoFile(supabase, drink?.photo_url ?? null);
@@ -255,7 +264,7 @@ export async function addGroup(formData: FormData) {
   const drinkId = idFrom(formData, "menu_item_id", MENU);
   const path = drinkPage(drinkId);
   const name = text(formData, "name");
-  checkName(name, "Group name", path, 40);
+  checkName(name, "groupName", path);
   const limits = readPickLimits(formData, path);
 
   const { supabase, shop } = await getMyShop();
@@ -268,7 +277,7 @@ export async function addGroup(formData: FormData) {
     ...limits,
     sort_order: await nextSortOrder(supabase, "option_groups", "menu_item_id", drinkId),
   });
-  if (error) backWithError(path, error.message);
+  if (error) databaseError(path, error);
   done(path);
 }
 
@@ -277,7 +286,7 @@ export async function updateGroup(formData: FormData) {
   const group = await getMyGroup(supabase, shop.id, idFrom(formData, "id", MENU), MENU);
   const path = drinkPage(group.menu_item_id);
   const name = text(formData, "name");
-  checkName(name, "Group name", path, 40);
+  checkName(name, "groupName", path);
   const limits = readPickLimits(formData, path);
 
   const { error } = await supabase
@@ -285,7 +294,7 @@ export async function updateGroup(formData: FormData) {
     .update({ name, ...limits })
     .eq("id", group.id)
     .eq("shop_id", shop.id);
-  if (error) backWithError(path, error.message);
+  if (error) databaseError(path, error);
   done(path);
 }
 
@@ -296,7 +305,7 @@ export async function deleteGroup(formData: FormData) {
 
   // Its options are deleted too (on delete cascade).
   const { error } = await supabase.from("option_groups").delete().eq("id", group.id).eq("shop_id", shop.id);
-  if (error) backWithError(path, error.message);
+  if (error) databaseError(path, error);
   done(path);
 }
 
@@ -320,7 +329,7 @@ export async function moveGroup(formData: FormData) {
 function readLayer(formData: FormData, path: string): string | null {
   const layer = text(formData, "preview_layer");
   if (layer === "") return null; // this option doesn't change the picture (for example sugar)
-  if (!isPreviewLayer(layer)) backWithError(path, "Pick a picture layer from the list.");
+  if (!isPreviewLayer(layer)) backWithError(path, "layer");
   return layer;
 }
 
@@ -332,7 +341,7 @@ async function getMyOption(supabase: Supabase, shopId: string, optionId: string)
     .eq("id", optionId)
     .eq("shop_id", shopId)
     .maybeSingle();
-  if (!data) backWithError(MENU, "That option was not found.");
+  if (!data) backWithError(MENU, "optionNotFound");
   const group = data.option_groups as unknown as { menu_item_id: string } | null;
   return { id: data.id as string, groupId: data.option_group_id as string, path: drinkPage(group?.menu_item_id ?? "") };
 }
@@ -345,7 +354,7 @@ export async function addOption(formData: FormData) {
   const path = drinkPage(group.menu_item_id);
 
   const name = text(formData, "name");
-  checkName(name, "Option name", path, 40);
+  checkName(name, "optionName", path);
   const extraPrice = readPrice(formData, "extra_price", shop.currency, path);
   const layer = readLayer(formData, path);
 
@@ -357,7 +366,7 @@ export async function addOption(formData: FormData) {
     preview_layer: layer,
     sort_order: await nextSortOrder(supabase, "options", "option_group_id", group.id),
   });
-  if (error) backWithError(path, error.message);
+  if (error) databaseError(path, error);
   done(path);
 }
 
@@ -365,7 +374,7 @@ export async function updateOption(formData: FormData) {
   const { supabase, shop } = await getMyShop();
   const option = await getMyOption(supabase, shop.id, idFrom(formData, "id", MENU));
   const name = text(formData, "name");
-  checkName(name, "Option name", option.path, 40);
+  checkName(name, "optionName", option.path);
   const extraPrice = readPrice(formData, "extra_price", shop.currency, option.path);
   const layer = readLayer(formData, option.path);
 
@@ -374,7 +383,7 @@ export async function updateOption(formData: FormData) {
     .update({ name, extra_price: extraPrice, preview_layer: layer })
     .eq("id", option.id)
     .eq("shop_id", shop.id);
-  if (error) backWithError(option.path, error.message);
+  if (error) databaseError(option.path, error);
   done(option.path);
 }
 
@@ -387,7 +396,7 @@ export async function toggleOption(formData: FormData) {
     .update({ is_available: formData.get("available") === "true" })
     .eq("id", option.id)
     .eq("shop_id", shop.id);
-  if (error) backWithError(option.path, error.message);
+  if (error) databaseError(option.path, error);
   done(option.path);
 }
 
@@ -395,7 +404,7 @@ export async function deleteOption(formData: FormData) {
   const { supabase, shop } = await getMyShop();
   const option = await getMyOption(supabase, shop.id, idFrom(formData, "id", MENU));
   const { error } = await supabase.from("options").delete().eq("id", option.id).eq("shop_id", shop.id);
-  if (error) backWithError(option.path, error.message);
+  if (error) databaseError(option.path, error);
   done(option.path);
 }
 
@@ -418,7 +427,7 @@ export async function moveOption(formData: FormData) {
 // The browser uploads the photo file to Supabase Storage itself (see photo-upload.tsx),
 // then calls these to save or clear the link on the drink.
 
-type Result = { error?: string };
+type Result = { error?: OwnerError };
 
 async function deletePhotoFile(supabase: Supabase, url: string | null) {
   const path = url ? photoPathFromUrl(url) : null;
@@ -439,11 +448,11 @@ async function getMyDrinkPhoto(supabase: Supabase, shopId: string, drinkId: stri
 export async function setDrinkPhoto(drinkId: string, path: string): Promise<Result> {
   const { supabase, shop } = await getMyShop();
   const drink = await getMyDrinkPhoto(supabase, shop.id, drinkId);
-  if (!drink) return { error: "That drink was not found." };
+  if (!drink) return { error: "drinkNotFound" };
 
   // The file must be in this shop's folder and named after this drink.
   const expected = new RegExp(`^${shop.id}/${drinkId}-\\d+\\.jpg$`);
-  if (!expected.test(path)) return { error: "Something went wrong. Please try again." };
+  if (!expected.test(path)) return { error: "generic" };
 
   const { data } = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path);
   const { error } = await supabase
@@ -451,7 +460,10 @@ export async function setDrinkPhoto(drinkId: string, path: string): Promise<Resu
     .update({ photo_url: data.publicUrl })
     .eq("id", drink.id)
     .eq("shop_id", shop.id);
-  if (error) return { error: error.message };
+  if (error) {
+    console.error(error.message);
+    return { error: "generic" };
+  }
 
   await deletePhotoFile(supabase, drink.photo_url); // the old photo, if there was one
   revalidatePath(MENU);
@@ -462,14 +474,17 @@ export async function setDrinkPhoto(drinkId: string, path: string): Promise<Resu
 export async function removeDrinkPhoto(drinkId: string): Promise<Result> {
   const { supabase, shop } = await getMyShop();
   const drink = await getMyDrinkPhoto(supabase, shop.id, drinkId);
-  if (!drink) return { error: "That drink was not found." };
+  if (!drink) return { error: "drinkNotFound" };
 
   const { error } = await supabase
     .from("menu_items")
     .update({ photo_url: null })
     .eq("id", drink.id)
     .eq("shop_id", shop.id);
-  if (error) return { error: error.message };
+  if (error) {
+    console.error(error.message);
+    return { error: "generic" };
+  }
 
   await deletePhotoFile(supabase, drink.photo_url);
   revalidatePath(MENU);

@@ -10,6 +10,10 @@ import { createClient } from "@/lib/supabase/server";
 import type { Currency } from "@/lib/money";
 import { cambodiaToday, type BoardOrder } from "@/lib/order-flow";
 import { OrdersBoard } from "./orders-board";
+import { t } from "@/i18n";
+import { getOwnerWords } from "@/i18n/owner";
+import { getOwnerLang } from "@/lib/owner-lang";
+import { OwnerLangToggle } from "../../lang/owner-lang-toggle";
 
 type Row = {
   id: string;
@@ -31,6 +35,8 @@ type Row = {
 
 async function OrdersContent() {
   await connection();
+  const lang = await getOwnerLang();
+  const words = getOwnerWords(lang);
   const supabase = await createClient();
   const {
     data: { user },
@@ -89,10 +95,22 @@ async function OrdersContent() {
   }));
 
   return (
-    <>
-      <h1 className="text-2xl font-bold">Orders · {shop.name}</h1>
-      <OrdersBoard shopId={shop.id} currency={shop.currency as Currency} holdMinutes={shop.hold_minutes} orders={orders} />
-    </>
+    <div lang={lang} className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-2">
+        <Link href="/dashboard" className="text-sm underline">
+          {words.common.backToDashboard}
+        </Link>
+        <OwnerLangToggle lang={lang} from="/dashboard/orders" />
+      </div>
+      <h1 className="text-2xl font-bold">{t(words.orders.title, { shop: shop.name })}</h1>
+      <OrdersBoard
+        shopId={shop.id}
+        currency={shop.currency as Currency}
+        holdMinutes={shop.hold_minutes}
+        orders={orders}
+        words={words}
+      />
+    </div>
   );
 }
 
@@ -101,10 +119,7 @@ export default function OrdersPage() {
     // Light page with dark text even in dark mode, so the screen stays easy to read at the counter.
     <div className="min-h-screen bg-white text-gray-900" style={{ colorScheme: "light" }}>
       <main className="mx-auto flex max-w-3xl flex-col gap-4 p-4">
-        <Link href="/dashboard" className="text-sm underline">
-          ← Dashboard
-        </Link>
-        <Suspense fallback={<p>Loading...</p>}>
+        <Suspense fallback={<p className="text-gray-500">…</p>}>
           <OrdersContent />
         </Suspense>
       </main>
