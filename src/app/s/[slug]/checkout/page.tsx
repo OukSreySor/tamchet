@@ -42,7 +42,8 @@ async function Checkout({ params, searchParams }: Props) {
       : Promise.resolve({ data: null }),
   ]);
   const table = tableResult.data?.label ?? null;
-  const menuLink = shopLink(slug, "", { table: tableParam, lang: query.lang ? lang : null });
+  const keep = { table: tableParam, lang: query.lang ? lang : null };
+  const menuLink = shopLink(slug, "", keep);
 
   return (
     <div lang={lang} className="flex flex-col gap-4">
@@ -69,6 +70,7 @@ async function Checkout({ params, searchParams }: Props) {
         menu={menu}
         words={words}
         menuLink={menuLink}
+        keep={keep}
       />
     </div>
   );

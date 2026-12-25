@@ -3,14 +3,17 @@
 // The checkout form, on the phone. It shows the saved order, lets the customer change
 // quantities, choose dine-in or pickup (now or at a time), enter a phone number and
 // choose how to pay. "Place order" sends only ids, quantities and order details.
-// Once the shop has the order, the saved order is cleared and the queue number shows.
+// Once the shop has the order, the saved order is cleared and the customer goes to
+// their live order status page.
 
 import { useState, useSyncExternalStore, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { MAX_QUANTITY } from "@/lib/builder";
 import { parseCart, readCartText, saveCart, subscribeToCart, type CartLine } from "@/lib/cart";
 import { MAX_NAME_LENGTH, type CheckoutRequest, type OrderType } from "@/lib/checkout";
+import { shopLink } from "@/lib/links";
 import { formatPrice, type Currency } from "@/lib/money";
 import type { PaymentMethod } from "@/lib/payment";
 import { t, type Dictionary } from "@/i18n";
@@ -32,12 +35,13 @@ type Props = {
   menu: MenuDrink[];
   words: Dictionary;
   menuLink: string;
+  keep: { table: string | null; lang: string | null }; // kept in links, like ?lang=en
 };
 
 type Message = { kind: "error"; text: string } | null;
-type Placed = { queueNumber: number; total: number; payment: PaymentMethod } | null;
 
-export function CheckoutForm({ shop, table, menu, words, menuLink }: Props) {
+export function CheckoutForm({ shop, table, menu, words, menuLink, keep }: Props) {
+  const router = useRouter();
   const saved = useSyncExternalStore(subscribeToCart, () => readCartText(shop.slug), () => null);
   const cart = parseCart(saved);
   const { matched, dropped } = matchLines(cart, menu);
@@ -49,8 +53,8 @@ export function CheckoutForm({ shop, table, menu, words, menuLink }: Props) {
   const [name, setName] = useState("");
   const [payment, setPayment] = useState<PaymentMethod>(shop.payments[0]);
   const [message, setMessage] = useState<Message>(null);
-  const [placed, setPlaced] = useState<Placed>(null);
   const [isPending, startTransition] = useTransition();
+  const [sent, setSent] = useState(false); // saved: on the way to the status page
 
   const total = matched.reduce((sum, item) => sum + item.price, 0);
 
@@ -85,38 +89,14 @@ export function CheckoutForm({ shop, table, menu, words, menuLink }: Props) {
     startTransition(async () => {
       const result = await placeOrder(request);
       if (result.ok) {
-        setPlaced({ queueNumber: result.queueNumber, total: result.total, payment });
+        setSent(true);
         saveCart(shop.slug, []); // the shop has it now, so empty the order on the phone
-        window.scrollTo({ top: 0 });
+        router.push(shopLink(shop.slug, `/order/${result.orderId}`, keep));
       } else setMessage({ kind: "error", text: result.error === "closed" ? words.closed : words[result.error] });
     });
   }
 
-  // The order is saved: show the queue number. (#12 adds a live status page.)
-  if (placed) {
-    return (
-      <div className="flex flex-col items-center gap-3 rounded border p-6 text-center">
-        <p className="text-lg font-semibold text-green-800">{words.orderPlaced}</p>
-        <p className="text-sm text-gray-600">{words.yourNumber}</p>
-        <p className="text-6xl font-bold" style={{ color: shop.brandColour }}>
-          {placed.queueNumber}
-        </p>
-        <p>
-          {words.total} {formatPrice(placed.total, shop.currency)}
-        </p>
-        <p className="text-sm text-gray-600">{words.orderPlacedHint}</p>
-        {placed.payment === "khqr" && shop.khqrUrl ? (
-          <>
-            <Image src={shop.khqrUrl} alt="KHQR" width={240} height={240} unoptimized className="h-60 w-60 object-contain" />
-            <p className="text-sm text-gray-600">{t(words.khqrHint, { shop: shop.name })}</p>
-          </>
-        ) : null}
-        <Link href={menuLink} className="underline">
-          {words.orderMore}
-        </Link>
-      </div>
-    );
-  }
+  if (sent) return <p className="text-gray-600">{words.placing}</p>;
 
   if (cart.length === 0) {
     return (
