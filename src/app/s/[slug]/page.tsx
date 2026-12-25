@@ -72,7 +72,10 @@ async function Menu({ params, searchParams }: Props) {
             {table ? t(words.dineIn, { table }) : words.pickup}
           </p>
         </div>
-        <Link href={shopLink(slug, "", { table: tableParam, lang: otherLang })} className="text-sm underline">
+        <Link
+          href={shopLink(slug, "", { table: tableParam, lang: otherLang })}
+          className="shrink-0 rounded-full border border-gray-400 bg-white px-3 py-1 text-sm font-medium text-gray-900 active:bg-gray-100"
+        >
           {words.switchLanguage}
         </Link>
       </header>
@@ -117,10 +120,14 @@ async function Menu({ params, searchParams }: Props) {
 
 export default function ShopMenuPage(props: Props) {
   return (
-    <main className="mx-auto flex max-w-md flex-col gap-4 p-4">
-      <Suspense fallback={<p className="text-gray-500">…</p>}>
-        <Menu {...props} />
-      </Suspense>
-    </main>
+    // Customer pages always use a light page with dark text, even when the phone is in
+    // dark mode, so every word and button stays easy to read.
+    <div className="min-h-screen bg-white text-gray-900" style={{ colorScheme: "light" }}>
+      <main className="mx-auto flex max-w-md flex-col gap-4 p-4">
+        <Suspense fallback={<p className="text-gray-500">…</p>}>
+          <Menu {...props} />
+        </Suspense>
+      </main>
+    </div>
   );
 }
