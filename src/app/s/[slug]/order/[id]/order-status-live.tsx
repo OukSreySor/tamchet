@@ -1,0 +1,162 @@
+"use client";
+
+// The live part of the order status page, on the phone.
+// 1. Supabase Realtime: the database sends a message to "order:{id}" the moment the
+//    shop changes the status or marks it paid (see supabase/008_order_status.sql).
+// 2. Backup: every 20 seconds, and when the customer comes back to the page, it asks
+//    for the status again, in case the live connection dropped (weak phone signal).
+// Both stop once the order is finished (collected, not collected or cancelled).
+
+import { useEffect, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { createClient } from "@/lib/supabase/client";
+import { formatPrice, type Currency } from "@/lib/money";
+import {
+  ORDER_STEPS,
+  cambodiaTime,
+  isFinal,
+  stepIndex,
+  type OrderStatusView,
+  type StatusChange,
+} from "@/lib/order-status";
+import { t, type Dictionary } from "@/i18n";
+
+type Props = {
+  slug: string;
+  initial: OrderStatusView;
+  shop: { name: string; currency: Currency; brandColour: string; khqrUrl: string | null };
+  words: Dictionary;
+  menuLink: string;
+};
+
+const BACKUP_CHECK_MS = 20_000;
+
+export function OrderStatusLive({ slug, initial, shop, words, menuLink }: Props) {
+  const [order, setOrder] = useState(initial);
+  const finished = isFinal(order.status);
+
+  useEffect(() => {
+    if (finished) return;
+    const supabase = createClient();
+
+    const channel = supabase
+      .channel(`order:${order.orderId}`)
+      .on("broadcast", { event: "status" }, ({ payload }) => {
+        setOrder((current) => ({ ...current, ...(payload as StatusChange) }));
+      })
+      .subscribe();
+
+    async function checkAgain() {
+      const { data } = await supabase.rpc("get_order_status", { p_slug: slug, p_order_id: order.orderId });
+      if (data) setOrder(data as OrderStatusView);
+    }
+    const timer = setInterval(checkAgain, BACKUP_CHECK_MS);
+    function onVisible() {
+      if (document.visibilityState === "visible") checkAgain();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      supabase.removeChannel(channel);
+    };
+  }, [finished, order.orderId, slug]);
+
+  const headline: Record<OrderStatusView["status"], string> = {
+    new: words.statusNew,
+    making: words.statusMaking,
+    ready: words.statusReady,
+    done: words.statusDone,
+    not_collected: words.statusNotCollected,
+    cancelled: words.statusCancelled,
+  };
+  const stepWords = [words.stepReceived, words.stepMaking, words.stepReady, words.stepCollected];
+  const step = stepIndex(order.status);
+  const stopped = order.status === "not_collected" || order.status === "cancelled";
+
+  const howToGet =
+    order.orderType === "dine_in"
+      ? t(words.dineInTable, { table: order.table ?? "" })
+      : order.pickupAt
+        ? t(words.pickupAtTime, { time: cambodiaTime(order.pickupAt) })
+        : words.pickupAsap;
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Queue number and where the order is */}
+      <section className="flex flex-col items-center gap-2 rounded border p-5 text-center">
+        <p className="text-sm text-gray-600">{words.yourNumber}</p>
+        <p className="text-6xl font-bold" style={{ color: shop.brandColour }}>
+          {order.queueNumber}
+        </p>
+        <p className={`text-lg font-semibold ${stopped ? "text-red-700" : order.status === "ready" ? "text-green-700" : ""}`}>
+          {headline[order.status]}
+        </p>
+        {order.status === "cancelled" && order.cancelReason ? (
+          <p className="text-sm text-red-700">{t(words.cancelReason, { reason: order.cancelReason })}</p>
+        ) : null}
+        <p className="text-sm text-gray-600">{howToGet}</p>
+      </section>
+
+      {/* Progress line: received > making > ready > collected */}
+      {!stopped ? (
+        <ol className="grid grid-cols-4 gap-1 text-center text-xs">
+          {ORDER_STEPS.map((name, index) => (
+            <li key={name} className="flex flex-col items-center gap-1">
+              <span
+                className="h-2 w-full rounded"
+                style={{ backgroundColor: index <= step ? shop.brandColour : "#e5e7eb" }}
+              />
+              <span className={index === step ? "font-semibold" : "text-gray-500"}>{stepWords[index]}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+
+      {/* Payment */}
+      {order.status !== "cancelled" ? (
+        <section className="flex flex-col items-center gap-2 rounded border p-3 text-center">
+          <p className={`font-semibold ${order.paymentStatus === "paid" ? "text-green-700" : ""}`}>
+            {order.paymentStatus === "paid" ? words.paid : words.notPaid}
+          </p>
+          {order.paymentStatus === "unpaid" && order.paymentMethod === "khqr" && shop.khqrUrl ? (
+            <>
+              <Image src={shop.khqrUrl} alt="KHQR" width={240} height={240} unoptimized className="h-60 w-60 object-contain" />
+              <p className="text-sm text-gray-600">{t(words.khqrHint, { shop: shop.name })}</p>
+            </>
+          ) : null}
+          {order.paymentStatus === "unpaid" && order.paymentMethod === "counter" ? (
+            <p className="text-sm text-gray-600">{words.payAtCounterNow}</p>
+          ) : null}
+        </section>
+      ) : null}
+
+      {/* What was ordered (names and prices as they were when ordered) */}
+      <section className="flex flex-col gap-2">
+        <h2 className="font-semibold">{words.yourOrder}</h2>
+        {order.items.map((item, index) => (
+          <div key={index} className="flex justify-between gap-2 border-b pb-2">
+            <div>
+              <p>
+                {item.quantity} × {item.name}
+              </p>
+              {item.options.length > 0 ? <p className="text-sm text-gray-600">{item.options.join(", ")}</p> : null}
+            </div>
+            <p>{formatPrice(item.lineTotal, shop.currency)}</p>
+          </div>
+        ))}
+        <p className="flex justify-between font-semibold">
+          <span>{words.total}</span>
+          <span>{formatPrice(order.total, shop.currency)}</span>
+        </p>
+      </section>
+
+      {!finished ? <p className="text-center text-xs text-gray-500">{words.liveHint}</p> : null}
+      <Link href={menuLink} className="text-center underline">
+        {words.orderMore}
+      </Link>
+    </div>
+  );
+}
