@@ -6,6 +6,12 @@ import { createClient } from "@/lib/supabase/server";
 import { logout } from "../login/actions";
 import { createShop, updateShopColour } from "./actions";
 import { KhqrUpload } from "./khqr-upload";
+import { TelegramAlerts } from "./telegram/telegram-alerts";
+import { botUsername } from "@/lib/telegram";
+
+function notExpired(when: string): boolean {
+  return new Date(when).getTime() > Date.now();
+}
 
 type Props = { searchParams: Promise<{ error?: string }> };
 
@@ -53,6 +59,13 @@ async function DashboardContent({ searchParams }: Props) {
 
   const { error } = await searchParams;
 
+  // Telegram alerts box: is the bot set up, and is this shop's chat connected?
+  const { data: telegram } = shop
+    ? await supabase.from("shop_telegram").select("chat_id, chat_title, link_code, link_expires_at").eq("shop_id", shop.id).maybeSingle()
+    : { data: null };
+  const bot = shop ? await botUsername() : null;
+  const freshCode = telegram?.link_code && notExpired(telegram.link_expires_at) ? telegram.link_code : null;
+
   return (
     <>
       <p className="text-sm text-gray-600">Logged in as {user.email}</p>
@@ -70,6 +83,11 @@ async function DashboardContent({ searchParams }: Props) {
             <button className="rounded border px-2 py-1">Save</button>
           </form>
           <KhqrUpload shopId={shop.id} khqrUrl={shop.khqr_url} />
+          <TelegramAlerts
+            botUsername={bot}
+            chatTitle={telegram?.chat_id ? (telegram.chat_title ?? "your Telegram chat") : null}
+            linkCode={telegram?.chat_id ? null : freshCode}
+          />
           <Link href="/dashboard/menu" className="mt-2 inline-block text-sm underline">
             Manage menu
           </Link>
