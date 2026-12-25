@@ -9,6 +9,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { PHOTO_BUCKET } from "@/lib/photos";
+import type { OwnerWords } from "@/i18n/owner";
 import { removeShopKhqr, setShopKhqr } from "./actions";
 
 const MAX_SIDE = 1000; // pixels
@@ -25,13 +26,13 @@ async function shrinkToPng(file: File): Promise<Blob> {
   context.imageSmoothingEnabled = false; // no blur between the QR's squares
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not read that picture."))), "image/png"),
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("unreadable picture"))), "image/png"),
   );
 }
 
-type Props = { shopId: string; khqrUrl: string | null };
+type Props = { shopId: string; khqrUrl: string | null; words: OwnerWords };
 
-export function KhqrUpload({ shopId, khqrUrl }: Props) {
+export function KhqrUpload({ shopId, khqrUrl, words }: Props) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -40,7 +41,7 @@ export function KhqrUpload({ shopId, khqrUrl }: Props) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    if (!file.type.startsWith("image/")) return setError("Please pick a picture of your KHQR.");
+    if (!file.type.startsWith("image/")) return setError(words.khqr.pickPicture);
 
     setError(null);
     startTransition(async () => {
@@ -50,13 +51,13 @@ export function KhqrUpload({ shopId, khqrUrl }: Props) {
         const { error: uploadError } = await createClient()
           .storage.from(PHOTO_BUCKET)
           .upload(path, png, { contentType: "image/png" });
-        if (uploadError) return setError(uploadError.message);
+        if (uploadError) return setError(words.khqr.uploadFailed);
 
         const result = await setShopKhqr(path);
-        if (result.error) return setError(result.error);
+        if (result.error) return setError(words.errors[result.error]);
         router.refresh();
       } catch {
-        setError("Could not upload that picture. Try another one.");
+        setError(words.khqr.uploadFailed);
       }
     });
   }
@@ -65,30 +66,27 @@ export function KhqrUpload({ shopId, khqrUrl }: Props) {
     setError(null);
     startTransition(async () => {
       const result = await removeShopKhqr();
-      if (result.error) return setError(result.error);
+      if (result.error) return setError(words.errors[result.error]);
       router.refresh();
     });
   }
 
   return (
     <div className="mt-3 flex flex-col gap-2 border-t pt-3">
-      <p className="text-sm font-semibold">KHQR code</p>
+      <p className="text-sm font-semibold">{words.khqr.title}</p>
       {khqrUrl ? (
-        <Image src={khqrUrl} alt="Your KHQR code" width={160} height={160} unoptimized className="h-40 w-40 rounded border object-contain" />
+        <Image src={khqrUrl} alt={words.khqr.alt} width={160} height={160} unoptimized className="h-40 w-40 rounded border object-contain" />
       ) : (
-        <p className="text-sm text-gray-600">
-          No KHQR yet. Upload a screenshot of your shop&apos;s KHQR from your bank app, and customers can pay with it. Until
-          then they can only pay at the counter.
-        </p>
+        <p className="text-sm text-gray-600">{words.khqr.none}</p>
       )}
       <div className="flex gap-2">
         <label className="cursor-pointer rounded bg-black px-3 py-2 text-sm text-white">
-          {isPending ? "Working..." : khqrUrl ? "Change KHQR" : "Upload KHQR"}
+          {isPending ? words.common.working : khqrUrl ? words.khqr.change : words.khqr.upload}
           <input type="file" accept="image/*" onChange={onPick} disabled={isPending} className="hidden" />
         </label>
         {khqrUrl ? (
           <button type="button" onClick={onRemove} disabled={isPending} className="rounded border px-3 py-2 text-sm text-red-600">
-            Remove
+            {words.khqr.remove}
           </button>
         ) : null}
       </div>

@@ -11,6 +11,10 @@ import { botUsername } from "@/lib/telegram";
 import { formatPrice, type Currency } from "@/lib/money";
 import { cambodiaToday } from "@/lib/order-flow";
 import { summariseSales, type SaleRow } from "@/lib/sales";
+import { t } from "@/i18n";
+import { errorText, getOwnerWords, type OwnerWords } from "@/i18n/owner";
+import { getOwnerLang } from "@/lib/owner-lang";
+import { OwnerLangToggle } from "../lang/owner-lang-toggle";
 
 function today(): string {
   return cambodiaToday(new Date());
@@ -22,14 +26,12 @@ function notExpired(when: string): boolean {
 
 type Props = { searchParams: Promise<{ error?: string }> };
 
-function CreateShopForm({ error }: { error?: string }) {
+function CreateShopForm({ words }: { words: OwnerWords }) {
   return (
     <form action={createShop} className="flex flex-col gap-3">
-      <h2 className="text-lg font-semibold">Create your shop</h2>
-      <input name="name" placeholder="Shop name, e.g. Cha Tea" required minLength={2} maxLength={60} className="rounded border p-2" />
-      <label className="text-sm text-gray-600">
-        Shop link: your customers open /s/<b>your-link</b>
-      </label>
+      <h2 className="text-lg font-semibold">{words.dashboard.createTitle}</h2>
+      <input name="name" placeholder={words.dashboard.shopNamePlaceholder} required minLength={2} maxLength={60} className="rounded border p-2" />
+      <label className="text-sm text-gray-600">{words.dashboard.shopLinkHelp}</label>
       <input
         name="slug"
         placeholder="cha-tea"
@@ -37,21 +39,22 @@ function CreateShopForm({ error }: { error?: string }) {
         minLength={3}
         maxLength={30}
         pattern="[a-z0-9]+(-[a-z0-9]+)*"
-        title="Lowercase letters, numbers and hyphens"
+        title={words.dashboard.shopLinkRule}
         className="rounded border p-2"
       />
       <select name="currency" defaultValue="USD" className="rounded border p-2">
-        <option value="USD">Prices in US dollars</option>
-        <option value="KHR">Prices in riel</option>
+        <option value="USD">{words.dashboard.currencyUsd}</option>
+        <option value="KHR">{words.dashboard.currencyKhr}</option>
       </select>
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      <button className="rounded bg-black p-2 text-white">Create shop</button>
+      <button className="rounded bg-black p-2 text-white">{words.dashboard.createButton}</button>
     </form>
   );
 }
 
 async function DashboardContent({ searchParams }: Props) {
   await connection();
+  const lang = await getOwnerLang();
+  const words = getOwnerWords(lang);
   const supabase = await createClient();
   const {
     data: { user },
@@ -64,7 +67,7 @@ async function DashboardContent({ searchParams }: Props) {
     .eq("owner_id", user.id)
     .maybeSingle();
 
-  const { error } = await searchParams;
+  const error = errorText(words, (await searchParams).error);
 
   // Today's sales (Cambodia date): only paid orders that were not cancelled or left uncollected.
   const { data: todayRows } = shop
@@ -83,32 +86,42 @@ async function DashboardContent({ searchParams }: Props) {
   const bot = shop ? await botUsername() : null;
   const freshCode = telegram?.link_code && notExpired(telegram.link_expires_at) ? telegram.link_code : null;
 
+  const currency = shop?.currency as Currency;
+
   return (
-    <>
-      <p className="text-sm text-gray-600">Logged in as {user.email}</p>
+    <div lang={lang} className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold">{words.dashboard.title}</h1>
+        <OwnerLangToggle lang={lang} from="/dashboard" />
+      </div>
+      <p className="text-sm text-gray-600">{t(words.dashboard.loggedInAs, { email: user.email ?? "" })}</p>
+      {error ? <p className="rounded bg-red-50 p-2 text-sm text-red-600">{error}</p> : null}
       {shop ? (
         <div className="rounded border p-4">
           <p className="text-lg font-semibold">{shop.name}</p>
-          <p className="text-sm">Customer link: /s/{shop.slug}</p>
-          <p className="text-sm">Currency: {shop.currency}</p>
+          <p className="text-sm">{t(words.dashboard.customerLink, { link: `/s/${shop.slug}` })}</p>
+          <p className="text-sm">{t(words.dashboard.currency, { currency: shop.currency })}</p>
           <section className="mt-3 rounded bg-gray-50 p-3">
-            <p className="text-sm text-gray-600">Today&apos;s sales</p>
-            <p className="text-3xl font-bold">{formatPrice(sales.total, shop.currency as Currency)}</p>
+            <p className="text-sm text-gray-600">{words.dashboard.salesTitle}</p>
+            <p className="text-3xl font-bold">{formatPrice(sales.total, currency)}</p>
             <p className="text-sm text-gray-600">
-              {sales.orders} paid {sales.orders === 1 ? "order" : "orders"} · Counter{" "}
-              {formatPrice(sales.counter, shop.currency as Currency)} · KHQR {formatPrice(sales.khqr, shop.currency as Currency)}
+              {t(words.dashboard.salesLine, {
+                count: String(sales.orders),
+                counter: formatPrice(sales.counter, currency),
+                khqr: formatPrice(sales.khqr, currency),
+              })}
             </p>
           </section>
           <Link href="/dashboard/orders" className="mt-3 block rounded bg-black p-3 text-center font-semibold text-white">
-            Open order screen
+            {words.dashboard.openOrders}
           </Link>
           <form action={updateShopColour} className="mt-2 flex items-center gap-2 text-sm">
-            <label htmlFor="brand_color">Cup colour</label>
+            <label htmlFor="brand_color">{words.dashboard.cupColour}</label>
             <input id="brand_color" name="brand_color" type="color" defaultValue={shop.brand_color} className="h-8 w-12" />
-            <button className="rounded border px-2 py-1">Save</button>
+            <button className="rounded border px-2 py-1">{words.common.save}</button>
           </form>
           <form action={updateHoldMinutes} className="mt-2 flex items-center gap-2 text-sm">
-            <label htmlFor="hold_minutes">Keep ready orders for</label>
+            <label htmlFor="hold_minutes">{words.dashboard.holdLabel}</label>
             <input
               id="hold_minutes"
               name="hold_minutes"
@@ -118,11 +131,11 @@ async function DashboardContent({ searchParams }: Props) {
               defaultValue={shop.hold_minutes}
               className="w-16 rounded border p-1"
             />
-            <span>min</span>
-            <button className="rounded border px-2 py-1">Save</button>
+            <span>{words.common.minutes}</span>
+            <button className="rounded border px-2 py-1">{words.common.save}</button>
           </form>
           <form action={updateMinutesPerDrink} className="mt-2 flex items-center gap-2 text-sm">
-            <label htmlFor="avg_minutes_per_item">Minutes to make one drink</label>
+            <label htmlFor="avg_minutes_per_item">{words.dashboard.minutesPerDrink}</label>
             <input
               id="avg_minutes_per_item"
               name="avg_minutes_per_item"
@@ -132,37 +145,37 @@ async function DashboardContent({ searchParams }: Props) {
               defaultValue={shop.avg_minutes_per_item}
               className="w-16 rounded border p-1"
             />
-            <button className="rounded border px-2 py-1">Save</button>
+            <button className="rounded border px-2 py-1">{words.common.save}</button>
           </form>
-          <KhqrUpload shopId={shop.id} khqrUrl={shop.khqr_url} />
+          <KhqrUpload shopId={shop.id} khqrUrl={shop.khqr_url} words={words} />
           <TelegramAlerts
             botUsername={bot}
-            chatTitle={telegram?.chat_id ? (telegram.chat_title ?? "your Telegram chat") : null}
+            chatTitle={telegram?.chat_id ? (telegram.chat_title ?? words.telegram.yourChat) : null}
             linkCode={telegram?.chat_id ? null : freshCode}
+            words={words}
           />
           <Link href="/dashboard/menu" className="mt-2 inline-block text-sm underline">
-            Manage menu
+            {words.dashboard.manageMenu}
           </Link>
         </div>
       ) : (
-        <CreateShopForm error={error} />
+        <CreateShopForm words={words} />
       )}
-    </>
+      <form>
+        <button formAction={logout} className="rounded border p-2">
+          {words.common.logOut}
+        </button>
+      </form>
+    </div>
   );
 }
 
 export default function DashboardPage({ searchParams }: Props) {
   return (
-    <main className="mx-auto flex max-w-sm flex-col gap-4 p-6">
-      <h1 className="text-2xl font-bold">Dashboard</h1>
-      <Suspense fallback={<p>Loading...</p>}>
+    <main className="mx-auto max-w-sm p-6">
+      <Suspense fallback={<p className="text-gray-500">…</p>}>
         <DashboardContent searchParams={searchParams} />
       </Suspense>
-      <form>
-        <button formAction={logout} className="rounded border p-2">
-          Log out
-        </button>
-      </form>
     </main>
   );
 }

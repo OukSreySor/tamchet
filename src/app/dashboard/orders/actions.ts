@@ -8,34 +8,32 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/menu";
 import { ORDER_ACTIONS, planChange, type OrderAction } from "@/lib/order-flow";
+import type { OwnerError } from "@/i18n/owner";
 
-export type ChangeResult = { ok: true } | { ok: false; message: string };
+// error is a word from the "errors" part of the translation files.
+export type ChangeResult = { ok: true } | { ok: false; error: OwnerError };
 
 const MAX_REASON = 100;
 
-// What staff see when the database refuses a change.
-const MESSAGES: Record<string, string> = {
-  payFirst: "This pickup order isn't paid yet. Mark it paid before making it.",
-  needReason: "Please write a reason for cancelling. The customer sees it.",
-  badStep: "This order can't move that way.",
-};
+// The database refuses a change with a word like "tamchet:payFirst".
+const DATABASE_ERRORS: OwnerError[] = ["payFirst", "needReason", "badStep"];
 
 export async function changeOrder(orderId: string, action: OrderAction, reason?: string): Promise<ChangeResult> {
-  if (!isUuid(orderId) || !ORDER_ACTIONS.includes(action)) return { ok: false, message: "Something went wrong. Please try again." };
+  if (!isUuid(orderId) || !ORDER_ACTIONS.includes(action)) return { ok: false, error: "generic" };
 
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { ok: false, message: "Please log in again." };
+  if (!user) return { ok: false, error: "logInAgain" };
   const { data: shop } = await supabase.from("shops").select("id").eq("owner_id", user.id).maybeSingle();
-  if (!shop) return { ok: false, message: "Please create your shop first." };
+  if (!shop) return { ok: false, error: "createShopFirst" };
 
   const { from, set } = planChange(action);
   const update: Record<string, string> = { ...set };
   if (action === "cancel") {
     const text = (reason ?? "").trim().slice(0, MAX_REASON);
-    if (!text) return { ok: false, message: MESSAGES.needReason };
+    if (!text) return { ok: false, error: "needReason" };
     update.cancel_reason = text;
   }
 
@@ -51,8 +49,8 @@ export async function changeOrder(orderId: string, action: OrderAction, reason?:
   revalidatePath("/dashboard/orders");
   if (error) {
     const word = error.message.startsWith("tamchet:") ? error.message.slice("tamchet:".length) : "";
-    return { ok: false, message: MESSAGES[word] ?? "Something went wrong. Please try again." };
+    return { ok: false, error: DATABASE_ERRORS.find((known) => known === word) ?? "generic" };
   }
-  if (!data || data.length === 0) return { ok: false, message: "This order changed on another screen. The list is up to date now." };
+  if (!data || data.length === 0) return { ok: false, error: "changedElsewhere" };
   return { ok: true };
 }

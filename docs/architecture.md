@@ -75,7 +75,7 @@ src/
     orders/            createOrder, price calculation, status rules
     payments/          payment module (KHQR now, bank services later)
     telegram/          alert sending
-  i18n/                km.json, en.json
+  i18n/                km.json, en.json (customers); owner-km.json, owner-en.json (shop side)
 supabase/
   schema.sql           database tables
 ```

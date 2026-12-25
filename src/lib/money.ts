@@ -35,11 +35,6 @@ export function formatPrice(amount: number, currency: Currency): string {
   return amount.toLocaleString("en-US") + "៛";
 }
 
-// What to show next to a price box, so the owner knows how to type it.
-export function priceHint(currency: Currency): string {
-  return currency === "USD" ? "like 1.50" : "whole riel, like 5000";
-}
-
 // The same rule as toSmallestUnit, for the browser's own check on the input.
 export function pricePattern(currency: Currency): string {
   return currency === "USD" ? "\\d+(\\.\\d{1,2})?" : "\\d+";
