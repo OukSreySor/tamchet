@@ -8,19 +8,19 @@
    - The page loads the shop's menu from Supabase.
 2. **Customer builds a drink.** Each choice changes the cup picture and the price **on the phone only**. Nothing is saved yet.
 3. **Customer checks out.** The phone sends only the **menu item id and the chosen option ids** (and quantity, order type, table or pickup time, phone number). It **never sends a price**, because a price from the phone could be changed by anyone.
-4. **Server runs `createOrder`:**
+4. **The database function `place_order` runs** (one step: if any check fails, nothing is saved):
    - checks the shop is open;
    - checks every option belongs to this shop and this menu item, and is available;
    - checks the option group rules (see below);
    - **recalculates the price from the database**;
    - gives the next queue number for today;
-   - saves the order with status `new` and payment `unpaid`.
-5. **The shop is told.** A Telegram message is sent, and the order appears on the shop's order screen through Supabase realtime.
+   - saves the order with status `new` and payment `unpaid`, plus a first guess of when it will be ready.
+5. **The shop is told.** A Telegram message is sent (in the language the owner picked), and the order appears on the shop's order screen through Supabase realtime.
 6. **Payment.** The customer pays with KHQR or at the counter. Staff tap **paid**. A pickup order can only move to `making` after it is paid.
-7. **Making and ready.** Staff tap `making`, then `ready`. Each change is pushed live to the customer's status page.
+7. **Making and ready.** Staff tap `making`, then `ready`. Each change is pushed live to the customer's status page (Supabase realtime broadcast to the topic `order:{id}`).
 8. **Done.** When the customer collects the drink, staff tap the queue number as `done`.
 9. **Not collected.** A timed job marks ready orders that pass the hold time as `not_collected`.
-10. **Today's sales** = the sum of all **paid** orders today.
+10. **Today's sales** = the sum of all **paid** orders today (Cambodia date), leaving out cancelled and not collected orders.
 
 ## Key logic
 
@@ -60,7 +60,11 @@ An order saves a **copy of the option names and prices** at the time of ordering
 new -> making -> ready -> done
                  ready -> not_collected
 any open status -> cancelled (with a reason)
+done -> ready            (undo a mistaken "handed over")
+not_collected -> done    (the customer came late after all)
 ```
+
+The database itself checks every step (`check_order_change`), so a wrong tap or an old screen can't break an order.
 
 - An **unpaid pickup** order cannot move to `making`.
 - Set-time pickup orders appear for making about 10 minutes before their time.
@@ -72,7 +76,7 @@ Runs every 5 minutes. Any order that has been `ready` longer than the shop's `ho
 ### Busy level and wait time
 
 ```
-wait (minutes) = orders ahead x shop's avg_minutes_per_item
+wait (minutes) = (drinks ahead + your drinks) x shop's avg_minutes_per_item
 ```
 
-"Orders ahead" counts open orders (new or making) before this one.
+"Drinks ahead" counts drinks in today's open orders (new or making) that are due now. Drinks, not orders, because an order of 5 drinks takes longer than an order of 1. If an order passes its first guess by 2 minutes, the customer sees "Taking a bit longer than usual".
