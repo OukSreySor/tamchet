@@ -6,17 +6,20 @@
 // Once the shop has the order, the saved order is cleared and the customer goes to
 // their live order status page.
 
-import { useState, useSyncExternalStore, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { SmallCup } from "@/components/cup";
 import { MAX_QUANTITY } from "@/lib/builder";
 import { parseCart, readCartText, saveCart, subscribeToCart, type CartLine } from "@/lib/cart";
 import { MAX_NAME_LENGTH, type CheckoutRequest, type OrderType } from "@/lib/checkout";
+import { cupLook } from "@/lib/cup";
 import { shopLink } from "@/lib/links";
 import { forgetRequestId, requestIdFor } from "@/lib/order-request";
 import { formatPrice, type Currency } from "@/lib/money";
 import type { PaymentMethod } from "@/lib/payment";
 import { t, type Dictionary } from "@/i18n";
+import { BottomBar, MAIN_BUTTON } from "../customer-ui";
 import { placeOrder } from "./actions";
 import type { MenuDrink } from "./menu-data";
 import { matchLines } from "./order-lines";
@@ -27,6 +30,7 @@ type Props = {
     name: string;
     currency: Currency;
     brandColour: string;
+    logoUrl: string | null;
     isOpen: boolean;
     payments: PaymentMethod[];
   };
@@ -119,32 +123,43 @@ export function CheckoutForm({ shop, table, menu, words, menuLink, keep }: Props
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-5 pb-28">
-      {/* 1. What is in the order */}
-      <section className="flex flex-col gap-2">
-        <h2 className="font-semibold">{words.yourOrder}</h2>
-        {dropped > 0 ? <p className="rounded bg-yellow-50 p-3 text-sm text-yellow-800">{words.someRemoved}</p> : null}
+    <form onSubmit={submit} className="flex flex-col gap-7">
+      {/* 1. What is in the order, with a picture of each cup to check */}
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-bold">{words.yourOrder}</h2>
+        {dropped > 0 ? <p className="rounded-2xl bg-amber-100 p-3 text-sm text-amber-900">{words.someRemoved}</p> : null}
         {matched.length === 0 ? <p className="text-gray-600">{words.emptyOrder}</p> : null}
         {matched.map((item, index) => (
-          <div key={index} className="flex flex-col gap-2 rounded border p-3">
-            <div className="flex justify-between gap-2">
-              <p className="font-semibold">{item.drinkName}</p>
-              <p className="font-semibold">{formatPrice(item.price, shop.currency)}</p>
+          <div key={index} className="flex gap-3 rounded-2xl bg-soft p-3">
+            <div className="flex w-20 shrink-0 items-center justify-center rounded-xl p-2" style={{ backgroundColor: shop.brandColour }}>
+              <SmallCup
+                look={cupLook(item.groups, item.picks)}
+                brandColour={shop.brandColour}
+                logoUrl={shop.logoUrl}
+                shopName={shop.name}
+                className="h-24 w-full"
+              />
             </div>
-            {item.optionNames.length > 0 ? <p className="text-sm text-gray-600">{item.optionNames.join(", ")}</p> : null}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <button type="button" onClick={() => changeQuantity(index, -1)} aria-label={words.less} className="h-8 w-8 rounded border">
-                  −
-                </button>
-                <span className="w-5 text-center">{item.line.quantity}</span>
-                <button type="button" onClick={() => changeQuantity(index, 1)} aria-label={words.more} className="h-8 w-8 rounded border">
-                  +
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex justify-between gap-2 font-bold">
+                <p>{item.drinkName}</p>
+                <p>{formatPrice(item.price, shop.currency)}</p>
+              </div>
+              {item.optionNames.length > 0 ? <p className="text-sm text-gray-700">{item.optionNames.join(", ")}</p> : null}
+              <div className="mt-auto flex items-center justify-between">
+                <div role="group" aria-label={words.quantity} className="flex items-center rounded-full bg-white">
+                  <button type="button" onClick={() => changeQuantity(index, -1)} aria-label={words.less} className="h-11 w-11 text-xl">
+                    −
+                  </button>
+                  <span className="w-5 text-center font-bold">{item.line.quantity}</span>
+                  <button type="button" onClick={() => changeQuantity(index, 1)} aria-label={words.more} className="h-11 w-11 text-xl">
+                    +
+                  </button>
+                </div>
+                <button type="button" onClick={() => remove(index)} className="min-h-11 px-2 text-sm font-medium text-red-700">
+                  {words.remove}
                 </button>
               </div>
-              <button type="button" onClick={() => remove(index)} className="text-sm text-red-600 underline">
-                {words.remove}
-              </button>
             </div>
           </div>
         ))}
@@ -152,47 +167,44 @@ export function CheckoutForm({ shop, table, menu, words, menuLink, keep }: Props
 
       {/* 2. Dine-in or pickup, and when */}
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 font-semibold">{words.howToGet}</legend>
+        <legend className="mb-3 text-lg font-bold">{words.howToGet}</legend>
         {table ? (
-          <label className="flex items-center gap-2 rounded border p-2">
-            <input type="radio" name="orderType" checked={orderType === "dine_in"} onChange={() => setOrderType("dine_in")} />
+          <Choice name="orderType" checked={orderType === "dine_in"} onPick={() => setOrderType("dine_in")}>
             {t(words.dineInOption, { table })}
-          </label>
+          </Choice>
         ) : null}
-        <label className="flex items-center gap-2 rounded border p-2">
-          <input type="radio" name="orderType" checked={orderType === "pickup"} onChange={() => setOrderType("pickup")} />
+        <Choice name="orderType" checked={orderType === "pickup"} onPick={() => setOrderType("pickup")}>
           {words.pickupOption}
-        </label>
-        {orderType === "pickup" ? (
-          <div className="ml-6 flex flex-col gap-2">
-            <p className="text-sm font-semibold">{words.when}</p>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="radio" name="when" checked={!later} onChange={() => setLater(false)} />
-              {words.asap}
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="radio" name="when" checked={later} onChange={() => setLater(true)} />
-              {words.setTime}
-            </label>
-            {later ? (
-              <>
-                <input
-                  type="time"
-                  value={pickupAt}
-                  onChange={(event) => setPickupAt(event.target.value)}
-                  required
-                  className="w-36 rounded border p-2"
-                />
-                <p className="text-xs text-gray-600">{words.pickupTimeHint}</p>
-              </>
-            ) : null}
-          </div>
-        ) : null}
+        </Choice>
       </fieldset>
+      {orderType === "pickup" ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-3 text-lg font-bold">{words.when}</legend>
+          <Choice name="when" checked={!later} onPick={() => setLater(false)}>
+            {words.asap}
+          </Choice>
+          <Choice name="when" checked={later} onPick={() => setLater(true)}>
+            {words.setTime}
+          </Choice>
+          {later ? (
+            <>
+              <input
+                type="time"
+                aria-label={words.setTime}
+                value={pickupAt}
+                onChange={(event) => setPickupAt(event.target.value)}
+                required
+                className={`${INPUT} w-40`}
+              />
+              <p className="text-sm text-gray-600">{words.pickupTimeHint}</p>
+            </>
+          ) : null}
+        </fieldset>
+      ) : null}
 
       {/* 3. Contact */}
-      <div className="flex flex-col gap-1">
-        <label htmlFor="phone" className="font-semibold">
+      <div className="flex flex-col gap-2">
+        <label htmlFor="phone" className="text-lg font-bold">
           {orderType === "dine_in" ? words.phoneOptional : words.phone}
         </label>
         <input
@@ -204,10 +216,10 @@ export function CheckoutForm({ shop, table, menu, words, menuLink, keep }: Props
           onChange={(event) => setPhone(event.target.value)}
           placeholder="012 345 678"
           required={orderType === "pickup"}
-          className="rounded border p-2"
+          className={INPUT}
         />
-        <p className="text-xs text-gray-600">{words.phoneHint}</p>
-        <label htmlFor="name" className="mt-2 font-semibold">
+        <p className="text-sm text-gray-600">{words.phoneHint}</p>
+        <label htmlFor="name" className="mt-3 text-lg font-bold">
           {words.yourName}
         </label>
         <input
@@ -216,42 +228,50 @@ export function CheckoutForm({ shop, table, menu, words, menuLink, keep }: Props
           value={name}
           maxLength={MAX_NAME_LENGTH}
           onChange={(event) => setName(event.target.value)}
-          className="rounded border p-2"
+          className={INPUT}
         />
       </div>
 
       {/* 4. How to pay */}
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 font-semibold">{words.payment}</legend>
+        <legend className="mb-3 text-lg font-bold">{words.payment}</legend>
         {shop.payments.map((method) => (
-          <label key={method} className="flex items-center gap-2 rounded border p-2">
-            <input type="radio" name="payment" checked={payment === method} onChange={() => setPayment(method)} />
+          <Choice key={method} name="payment" checked={payment === method} onPick={() => setPayment(method)}>
             {method === "khqr" ? words.payKhqr : words.payCounter}
-          </label>
+          </Choice>
         ))}
         {/* No QR here: paying before the order is placed would leave the shop with money and no order. */}
         {payment === "khqr" ? <p className="text-sm text-gray-600">{words.khqrAfterOrder}</p> : null}
       </fieldset>
 
-      {!shop.isOpen ? <p className="rounded bg-red-50 p-3 text-center text-red-700">{words.closed}</p> : null}
-      {message ? (
-        <p className="rounded bg-red-50 p-3 text-center text-red-700">{message.text}</p>
-      ) : null}
-
-      {/* Total and button stay at the bottom of the screen */}
-      <div className="fixed inset-x-0 bottom-0 border-t bg-white p-3">
-        <button
-          type="submit"
-          disabled={isPending || matched.length === 0 || !shop.isOpen}
-          className="mx-auto flex w-full max-w-md justify-between rounded p-3 font-semibold text-white disabled:opacity-40"
-          style={{ backgroundColor: shop.brandColour }}
-        >
+      {/* Problems show right above the button, so they are seen without scrolling */}
+      <BottomBar>
+        {!shop.isOpen ? <p className="rounded-2xl bg-red-50 p-3 text-center text-red-700">{words.closed}</p> : null}
+        {message ? (
+          <p role="alert" className="rounded-2xl bg-red-50 p-3 text-center text-red-700">
+            {message.text}
+          </p>
+        ) : null}
+        <button type="submit" disabled={isPending || matched.length === 0 || !shop.isOpen} className={MAIN_BUTTON}>
           <span>{isPending ? words.placing : words.placeOrder}</span>
-          <span>
-            {words.total} {formatPrice(total, shop.currency)}
-          </span>
+          <span className="text-lg">{formatPrice(total, shop.currency)}</span>
         </button>
-      </div>
+      </BottomBar>
     </form>
+  );
+}
+
+const INPUT = "min-h-13 rounded-2xl border-2 border-gray-300 px-4 text-base";
+
+type ChoiceProps = { name: string; checked: boolean; onPick: () => void; children: ReactNode };
+
+// One big button in a pick-one list. Underneath it is still a normal radio button.
+function Choice({ name, checked, onPick, children }: ChoiceProps) {
+  return (
+    <label className="relative flex min-h-13 cursor-pointer items-center justify-between gap-3 rounded-2xl bg-soft px-4 py-2 font-medium has-checked:bg-ink has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue-600">
+      <input type="radio" name={name} checked={checked} onChange={onPick} className="sr-only" />
+      {children}
+      {checked ? <span aria-hidden="true">✓</span> : null}
+    </label>
   );
 }

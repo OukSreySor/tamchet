@@ -68,9 +68,11 @@ These rules keep the app easy to grow later without rewriting it:
 ```
 src/
   app/
-    s/[slug]/          customer shop page, drink builder, checkout, order status
+    s/[slug]/          customer shop page, drink builder, checkout, order status;
+                       customer-ui.tsx holds the frame and buttons they share
     dashboard/         shop owner pages (menu manager, orders, sales, table QR codes)
     login/, lang/      owner login, owner language switch
+  components/          the cup picture, used by several pages
   lib/                 shared rules: prices (money.ts), builder, cart, payment.ts,
                        order steps, wait time, sales, tables, Telegram, Supabase clients
   i18n/                km.json, en.json (customers); owner-km.json, owner-en.json (shop side)

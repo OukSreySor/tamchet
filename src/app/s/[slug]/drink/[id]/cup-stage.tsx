@@ -4,10 +4,10 @@
 // and tapping it opens that question below. Groups that change nothing on the cup
 // have no label; the tabs under the cup still reach them.
 
+import { CUP_VIEW, Cup, CupHalo, scaledX, scaledY } from "@/components/cup";
 import type { BuilderGroup, Picks } from "@/lib/builder";
 import { cupLook, groupLayer, isTopGroup, pickedNames } from "@/lib/cup";
 import type { PreviewLayer } from "@/lib/menu";
-import { CUP_VIEW, Cup, CupHalo, scaledX, scaledY } from "./cup-preview";
 
 // The stage's own units. The picture and the labels share them, so lines always meet labels.
 const STAGE = { width: 360, height: 330 };

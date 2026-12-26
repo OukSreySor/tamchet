@@ -18,9 +18,10 @@ import {
   type Picks,
 } from "@/lib/builder";
 import { addToCart } from "@/lib/cart";
-import { DARK_INK, LIGHT_INK, inkOn } from "@/lib/colour";
+import { inkOn } from "@/lib/colour";
 import { formatPrice, type Currency } from "@/lib/money";
 import { t, type Dictionary } from "@/i18n";
+import { BottomBar, BrandTop, MAIN_BUTTON, Sheet } from "../../customer-ui";
 import { CupStage } from "./cup-stage";
 
 type Props = {
@@ -75,7 +76,7 @@ export function DrinkBuilder({ shop, drink, groups, words, checkoutLink }: Props
 
   return (
     <>
-      <div className="mx-auto w-full max-w-md px-4 pb-5" style={{ color: inkOn(shop.brandColour) }}>
+      <BrandTop colour={shop.brandColour} className="pb-5">
         <h1 className="text-center text-2xl leading-normal font-bold">{drink.name}</h1>
         {drink.description ? <p className="text-center text-sm">{drink.description}</p> : null}
         <CupStage
@@ -88,72 +89,67 @@ export function DrinkBuilder({ shop, drink, groups, words, checkoutLink }: Props
           drinkName={drink.name}
           noneWord={words.nonePicked}
         />
-      </div>
+      </BrandTop>
 
-      <div className="flex-1 rounded-t-3xl bg-white">
-        <div className="mx-auto flex max-w-md flex-col gap-3 px-4 pt-2 pb-36">
-          {groups.length > 1 ? (
-            <div className="flex overflow-x-auto">
-              {groups.map((group) => (
-                <button
-                  key={group.id}
-                  type="button"
-                  onClick={() => setOpenId(group.id)}
-                  aria-pressed={group.id === openId}
-                  className={`min-h-12 flex-1 border-b-3 px-3 whitespace-nowrap ${
-                    group.id === openId ? "border-gray-900 font-bold" : "border-transparent text-gray-600"
-                  }`}
-                >
-                  {group.name}
-                  {hasProblem(group, picks) ? <span className="text-red-600"> •</span> : null}
-                </button>
-              ))}
-            </div>
-          ) : null}
+      <Sheet className="gap-3 pt-2 pb-36">
+        {groups.length > 1 ? (
+          <div className="flex overflow-x-auto">
+            {groups.map((group) => (
+              <button
+                key={group.id}
+                type="button"
+                onClick={() => setOpenId(group.id)}
+                aria-pressed={group.id === openId}
+                className={`min-h-12 flex-1 border-b-3 px-3 whitespace-nowrap ${
+                  group.id === openId ? "border-gray-900 font-bold" : "border-transparent text-gray-600"
+                }`}
+              >
+                {group.name}
+                {hasProblem(group, picks) ? <span className="text-red-600"> •</span> : null}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
-          {open ? (
-            <Question key={open.id} group={open} picked={picks[open.id] ?? []} currency={shop.currency} words={words} onTap={tap} />
-          ) : null}
-          {!shop.isOpen ? <p className="rounded-2xl bg-red-50 p-3 text-center text-red-700">{words.closed}</p> : null}
-        </div>
-      </div>
+        {open ? (
+          <Question key={open.id} group={open} picked={picks[open.id] ?? []} currency={shop.currency} words={words} onTap={tap} />
+        ) : null}
+        {!shop.isOpen ? <p className="rounded-2xl bg-red-50 p-3 text-center text-red-700">{words.closed}</p> : null}
+      </Sheet>
 
       {/* Quantity and the button stay at the bottom of the screen while scrolling */}
-      <div className="fixed inset-x-0 bottom-0 bg-white pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex max-w-md flex-col gap-2 px-4">
-          <div aria-live="polite">
-            {added ? (
-              <p className="rounded-2xl bg-green-50 p-2 text-center text-green-800">
-                {words.added}{" "}
-                <Link href={checkoutLink} className="font-semibold underline">
-                  {words.viewOrderShort}
-                </Link>
-              </p>
-            ) : null}
-          </div>
-          <div className="flex gap-2">
-            <div role="group" aria-label={words.quantity} className="flex items-center rounded-full border-2 border-gray-200">
-              <button type="button" onClick={() => changeQuantity(-1)} aria-label={words.less} className="h-12 w-11 text-xl">
-                −
-              </button>
-              <span className="w-6 text-center font-bold">{quantity}</span>
-              <button type="button" onClick={() => changeQuantity(1)} aria-label={words.more} className="h-12 w-11 text-xl">
-                +
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={add}
-              disabled={!shop.isOpen}
-              className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-full px-5 font-bold disabled:opacity-40"
-              style={{ backgroundColor: DARK_INK, color: LIGHT_INK }}
-            >
-              <span className="text-left text-sm">{words.addToOrder}</span>
-              <span className="text-lg">{formatPrice(total, shop.currency)}</span>
+      <BottomBar>
+        <div aria-live="polite">
+          {added ? (
+            <p className="rounded-2xl bg-green-50 p-2 text-center text-green-800">
+              {words.added}{" "}
+              <Link href={checkoutLink} className="font-semibold underline">
+                {words.viewOrderShort}
+              </Link>
+            </p>
+          ) : null}
+        </div>
+        <div className="flex gap-2">
+          <div role="group" aria-label={words.quantity} className="flex items-center rounded-full border-2 border-gray-200">
+            <button type="button" onClick={() => changeQuantity(-1)} aria-label={words.less} className="h-12 w-11 text-xl">
+              −
+            </button>
+            <span className="w-6 text-center font-bold">{quantity}</span>
+            <button type="button" onClick={() => changeQuantity(1)} aria-label={words.more} className="h-12 w-11 text-xl">
+              +
             </button>
           </div>
+          <button
+            type="button"
+            onClick={add}
+            disabled={!shop.isOpen}
+            className={`${MAIN_BUTTON} min-w-0 flex-1`}
+          >
+            <span className="text-left text-sm">{words.addToOrder}</span>
+            <span className="text-lg">{formatPrice(total, shop.currency)}</span>
+          </button>
         </div>
-      </div>
+      </BottomBar>
     </>
   );
 }
@@ -182,10 +178,9 @@ function Question({ group, picked, currency, words, onTap }: QuestionProps) {
           return (
             <label
               key={option.id}
-              className={`relative flex min-h-18 cursor-pointer flex-col items-center justify-center rounded-2xl p-2 text-center has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue-600 ${
+              className={`relative flex min-h-18 cursor-pointer bg-soft has-checked:bg-ink has-checked:text-white flex-col items-center justify-center rounded-2xl p-2 text-center has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue-600 ${
                 full && !isPicked ? "opacity-40" : ""
               }`}
-              style={isPicked ? { backgroundColor: DARK_INK, color: LIGHT_INK } : { backgroundColor: "#f4f1ef" }}
             >
               <input
                 type={group.max_select === 1 ? "radio" : "checkbox"}

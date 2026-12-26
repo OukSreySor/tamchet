@@ -73,8 +73,8 @@ export function KhqrPay({ khqrUrl, shopName, amount, words }: Props) {
         <p className="text-sm text-gray-600">{words.payExactly}</p>
         <p className="text-3xl font-bold">{amount}</p>
       </div>
-      <Image src={khqrUrl} alt="KHQR" width={240} height={240} unoptimized className="h-60 w-60 object-contain" />
-      <button type="button" onClick={save} className="w-full rounded border-2 border-gray-900 p-3 font-semibold">
+      <Image src={khqrUrl} alt="KHQR" width={240} height={240} unoptimized className="h-60 w-60 rounded-xl bg-white object-contain" />
+      <button type="button" onClick={save} className="min-h-13 w-full rounded-full bg-ink px-5 font-bold text-white">
         {words.saveQr}
       </button>
       {failed ? <p className="text-sm text-red-700">{words.saveQrFailed}</p> : null}

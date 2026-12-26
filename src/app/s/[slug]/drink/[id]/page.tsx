@@ -2,18 +2,16 @@
 // groups and the options that aren't sold out, then hands them to DrinkBuilder,
 // which runs on the phone.
 
-import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { BuilderGroup } from "@/lib/builder";
-import { inkOn } from "@/lib/colour";
 import { shopLink } from "@/lib/links";
 import { isUuid } from "@/lib/menu";
 import type { Currency } from "@/lib/money";
 import { getDictionary, pickLang } from "@/i18n";
-import { LangToggle } from "../../lang-toggle";
+import { BackHeader, BrandPage, CustomerPage } from "../../customer-ui";
 import { DrinkBuilder } from "./drink-builder";
 
 type Props = {
@@ -92,16 +90,16 @@ async function Builder({ params, searchParams }: Props) {
   }));
 
   return (
-    <div lang={lang} className="flex flex-1 flex-col" style={{ backgroundColor: shop.brand_color }}>
-      <header
-        className="mx-auto flex w-full max-w-md items-center justify-between gap-3 px-4 pt-3"
-        style={{ color: inkOn(shop.brand_color) }}
-      >
-        <Link href={menuLink} className="flex min-h-11 items-center text-sm font-medium">
-          ← {words.backToMenu}
-        </Link>
-        <LangToggle slug={slug} path={`/drink/${id}`} lang={lang} table={table} />
-      </header>
+    <BrandPage lang={lang} colour={shop.brand_color}>
+      <BackHeader
+        colour={shop.brand_color}
+        menuLink={menuLink}
+        backWords={words.backToMenu}
+        slug={slug}
+        path={`/drink/${id}`}
+        lang={lang}
+        table={table}
+      />
       <DrinkBuilder
         shop={{
           slug,
@@ -116,20 +114,14 @@ async function Builder({ params, searchParams }: Props) {
         words={words}
         checkoutLink={checkoutLink}
       />
-    </div>
+    </BrandPage>
   );
 }
 
 export default function DrinkPage(props: Props) {
   return (
-    // Customer pages always use a light page with dark text, even when the phone is in
-    // dark mode, so every word and button stays easy to read.
-    <div className="flex min-h-svh flex-col bg-white text-gray-900" style={{ colorScheme: "light" }}>
-      <main className="flex flex-1 flex-col">
-        <Suspense fallback={<p className="p-4 text-gray-500">…</p>}>
-          <Builder {...props} />
-        </Suspense>
-      </main>
-    </div>
+    <CustomerPage>
+      <Builder {...props} />
+    </CustomerPage>
   );
 }
