@@ -2,7 +2,7 @@
 // in lib/cup.ts, and cup.module.css moves the pieces when a choice changes.
 
 import { useId, type CSSProperties } from "react";
-import type { CupLook, CupTopping } from "@/lib/cup";
+import { sitsOnTop, type CupLook, type CupTopping } from "@/lib/cup";
 import styles from "./cup.module.css";
 
 export const CUP_VIEW = { x: 40, y: 0, width: 220, height: 348 };
@@ -25,13 +25,18 @@ export function scaledY(y: number, size: number) {
   return CUP_BOTTOM - (CUP_BOTTOM - y) * cupScale(size);
 }
 
-// Ice cubes near the top of the drink: x, y and tilt.
+// Ice cubes from the top of the drink down: x, y and tilt.
 const ICE_SPOTS = [
-  [104, 96, -12],
-  [160, 92, 9],
-  [130, 112, 18],
-  [182, 118, -8],
-  [98, 132, 7],
+  [104, 94, -12],
+  [160, 91, 9],
+  [132, 108, 18],
+  [186, 108, -8],
+  [90, 119, 7],
+  [160, 127, -14],
+  [113, 139, 12],
+  [184, 143, 10],
+  [138, 153, -6],
+  [91, 157, -10],
 ] as const;
 
 const MAX_PILE = 4; // more toppings than this would cover the whole drink
@@ -44,12 +49,40 @@ const PEARL_SPOTS = [
 const JELLY_SPOTS = Array.from({ length: 12 }, (_, i) => [106.5 + (i % 6) * 17 + (i > 5 ? 3 : 0), i > 5 ? 305 : 320] as const);
 const PUDDING_SPOTS = [96.5, 123.5, 150.5, 177.5];
 
+// Toppings that sit on the drink, under the lid.
+const TOP_STEP = 10;
+const MAX_TOP = 3;
+const CRUMB_SPOTS = Array.from({ length: 18 }, (_, i) => [87 + i * 7.4, 90 + ((i * 5) % 4) * 2.5] as const);
+
 // Pieces land a moment apart, in a mixed order, so it looks like they are poured in.
 function wait(piece: number): CSSProperties {
   return { "--wait": `${((piece * 7) % 13) * 0.03}s` } as CSSProperties;
 }
 
-function Topping({ topping }: { topping: CupTopping }) {
+function TopTopping({ topping }: { topping: CupTopping }) {
+  const shown = topping.level !== null && topping.level < MAX_TOP;
+  const level = shown ? (topping.level ?? 0) : 0;
+  return (
+    <g className={styles.pile} style={{ transform: `translateY(${-level * TOP_STEP}px)` }}>
+      {topping.kind === "foam" ? (
+        <g className={styles.piece} data-in={shown} style={{ "--from": "-60px" } as CSSProperties}>
+          <path
+            d="M70 88 Q110 82 150 87 Q190 92 230 86 L230 104 Q216 116 204 106 Q192 98 180 110 Q166 122 152 108 Q140 98 128 109 Q114 120 102 107 Q90 98 70 110 Z"
+            fill={topping.colour}
+          />
+        </g>
+      ) : (
+        CRUMB_SPOTS.map(([x, y], i) => (
+          <g key={i} className={styles.piece} data-in={shown} style={{ "--from": "-90px", ...wait(i) } as CSSProperties}>
+            <rect x={x} y={y} width="6" height="5" rx="1.5" fill={topping.colour} transform={`rotate(${(i * 37) % 90} ${x + 3} ${y + 2.5})`} />
+          </g>
+        ))
+      )}
+    </g>
+  );
+}
+
+function SunkTopping({ topping }: { topping: CupTopping }) {
   const shown = topping.level !== null && topping.level < MAX_PILE;
   const level = shown ? (topping.level ?? 0) : 0;
   const pieces =
@@ -92,6 +125,15 @@ type Props = {
   logoUrl: string | null;
   shopName: string;
 };
+
+// The round shape behind the cup. It grows and shrinks together with the cup.
+export function CupHalo({ size, colour }: { size: number; colour: string }) {
+  return (
+    <g className={styles.cup} style={{ transform: `scale(${cupScale(size)})` }}>
+      <circle cx={CUP_MIDDLE} cy="186" r="148" fill={colour} opacity="0.12" />
+    </g>
+  );
+}
 
 // Draws inside CUP_VIEW. Put it in an <svg> with that viewBox.
 export function Cup({ look, brandColour, logoUrl, shopName }: Props) {
@@ -155,9 +197,20 @@ export function Cup({ look, brandColour, logoUrl, shopName }: Props) {
         </g>
       ))}
 
-      {look.toppings.map((topping) => (
-        <Topping key={topping.id} topping={topping} />
-      ))}
+      {look.toppings
+        .filter((topping) => !sitsOnTop(topping.kind))
+        .map((topping) => (
+          <SunkTopping key={topping.id} topping={topping} />
+        ))}
+      {/* Foam before crumbs, so crumbs are never hidden under it */}
+      <g clipPath={`url(#${id}inside)`}>
+        {look.toppings
+          .filter((topping) => sitsOnTop(topping.kind))
+          .sort((a, b) => Number(a.kind === "crumbs") - Number(b.kind === "crumbs"))
+          .map((topping) => (
+            <TopTopping key={topping.id} topping={topping} />
+          ))}
+      </g>
 
       {/* The shop's sticker */}
       <circle cx="150" cy="200" r="24" fill="#fff" />

@@ -5,13 +5,18 @@
 import type { BuilderGroup, BuilderOption, Picks } from "./builder";
 import { isPreviewLayer, type PreviewLayer } from "./menu";
 
-export type ToppingKind = "pearl" | "jelly" | "pudding";
+// Like in a real drink: pearls, jelly and pudding sink, foam and crumbs stay on top.
+export type ToppingKind = "pearl" | "jelly" | "pudding" | "foam" | "crumbs";
+
+export function sitsOnTop(kind: ToppingKind): boolean {
+  return kind === "foam" || kind === "crumbs";
+}
 
 export type CupTopping = {
   id: string;
   kind: ToppingKind;
   colour: string;
-  level: number | null; // place in the pile from the bottom (0 = first), null = not picked
+  level: number | null; // place in its pile, top or bottom (0 = first), null = not picked
 };
 
 export type CupLook = {
@@ -29,7 +34,7 @@ const SUGAR_WORDS = /sugar|sweet|ស្ករ|ផ្អែម/;
 // so a group called "Ice" still changes the ice.
 function layerFromGroupName(name: string): PreviewLayer | null {
   const text = name.toLowerCase();
-  if (/\bice\b|ទឹកកក/.test(text)) return "ice";
+  if (/\bice\b(?! cream)|ទឹកកក/.test(text)) return "ice";
   if (/size|ទំហំ|កែវ/.test(text)) return "cup";
   if (SUGAR_WORDS.test(text)) return "tea";
   if (/topping|ល្បាយ|គ្រាប់|គ្រឿង/.test(text)) return "toppings";
@@ -79,13 +84,15 @@ function toppingLook(name: string, index: number): { kind: ToppingKind; colour: 
   if (/jelly|ចាហួយ/.test(text)) return { kind: "jelly", colour: "#1f3a34" };
   if (/pudding|custard|flan|ពុឌីង/.test(text)) return { kind: "pudding", colour: "#f6c95f" };
   if (/pearl|boba|tapioca|គុជ/.test(text)) return { kind: "pearl", colour: PEARL_COLOURS[0] };
+  if (/foam|cream\b|cheese|ហ្វូម|ក្រែម|ឈីស/.test(text)) return { kind: "foam", colour: "#fff6e3" };
+  if (/crumb|oreo|cookie|biscuit|\bnuts?\b|peanut|powder|ម្សៅ|សណ្ដែកដី/.test(text)) return { kind: "crumbs", colour: "#4a2c1a" };
   if (/\bbeans?\b|សណ្ដែក/.test(text)) return { kind: "pearl", colour: "#7d2018" };
   return { kind: "pearl", colour: PEARL_COLOURS[index % PEARL_COLOURS.length] };
 }
 
 export function cupLook(groups: BuilderGroup[], picks: Picks): CupLook {
   const look: CupLook = { size: 1, sweetness: null, strength: 0.5, ice: 0, domeLid: false, toppings: [] };
-  let pile = 0;
+  const pile = { top: 0, bottom: 0 };
 
   for (const group of groups) {
     const picked = picks[group.id] ?? [];
@@ -93,11 +100,9 @@ export function cupLook(groups: BuilderGroup[], picks: Picks): CupLook {
       const layer = layerOf(option, group);
       const isPicked = picked.includes(option.id);
       if (layer === "toppings") {
-        look.toppings.push({
-          id: option.id,
-          ...toppingLook(option.name, index),
-          level: isPicked ? pile++ : null,
-        });
+        const topping = toppingLook(option.name, index);
+        const place = sitsOnTop(topping.kind) ? "top" : "bottom";
+        look.toppings.push({ id: option.id, ...topping, level: isPicked ? pile[place]++ : null });
         return;
       }
       if (!isPicked) return;
@@ -112,6 +117,11 @@ export function cupLook(groups: BuilderGroup[], picks: Picks): CupLook {
     });
   }
   return look;
+}
+
+// True when every topping in the group sits on top, so its label should point there.
+export function isTopGroup(group: BuilderGroup): boolean {
+  return group.options.every((option, index) => sitsOnTop(toppingLook(option.name, index).kind));
 }
 
 // The names picked in one group: "Pearls, Pudding". Empty when nothing is picked.

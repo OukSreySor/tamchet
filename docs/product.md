@@ -60,7 +60,7 @@ Payment is built as a separate module, so automatic confirmation from bank servi
 
 ## The cup animation
 
-The cup picture is made of stacked picture layers: cup, tea, ice, toppings, lid. Each choice changes one layer: toppings and ice drop in, sugar rises, the cup grows with the size. It is drawn with SVG and moved with CSS. No 3D.
+The cup picture is made of stacked picture layers: cup, tea, ice, toppings, lid. Each choice changes one layer: toppings and ice drop in, sugar rises, the cup grows with the size. Pearls, jelly, pudding and beans sink to the bottom; foam, cream and crumbs stay on top. The topping's name decides which. It is drawn with SVG and moved with CSS. No 3D.
 
 Labels point at each part of the cup and show the current choice. Tapping a label opens that question, so customers can check the drink before ordering. `src/lib/cup.ts` decides what the picture shows, and other screens can use it too.
 

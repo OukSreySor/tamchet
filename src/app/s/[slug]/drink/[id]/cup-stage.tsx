@@ -5,9 +5,9 @@
 // have no label; the tabs under the cup still reach them.
 
 import type { BuilderGroup, Picks } from "@/lib/builder";
-import { cupLook, groupLayer, pickedNames } from "@/lib/cup";
+import { cupLook, groupLayer, isTopGroup, pickedNames } from "@/lib/cup";
 import type { PreviewLayer } from "@/lib/menu";
-import { CUP_VIEW, Cup, scaledX, scaledY } from "./cup-preview";
+import { CUP_VIEW, Cup, CupHalo, scaledX, scaledY } from "./cup-preview";
 
 // The stage's own units. The picture and the labels share them, so lines always meet labels.
 const STAGE = { width: 360, height: 330 };
@@ -28,6 +28,8 @@ const SPOTS: Record<PreviewLayer, { x: number; y: number }> = {
   toppings: { x: 187, y: 312 },
 };
 
+const TOP_TOPPING_SPOT = { x: 206, y: 93 };
+
 type Props = {
   groups: BuilderGroup[];
   picks: Picks;
@@ -44,7 +46,8 @@ export function CupStage({ groups, picks, openId, onOpen, shop, ink, drinkName, 
   const labels = groups
     .flatMap((group) => {
       const layer = groupLayer(group);
-      return layer ? [{ group, spot: SPOTS[layer] }] : [];
+      if (!layer) return [];
+      return [{ group, spot: layer === "toppings" && isTopGroup(group) ? TOP_TOPPING_SPOT : SPOTS[layer] }];
     })
     .sort((a, b) => a.spot.y - b.spot.y)
     .slice(0, MAX_LABELS)
@@ -66,7 +69,6 @@ export function CupStage({ groups, picks, openId, onOpen, shop, ink, drinkName, 
         role="img"
         aria-label={summary ? `${drinkName}. ${summary}` : drinkName}
       >
-        <circle cx={cupLeft + CUP_WIDTH / 2} cy="176" r="140" fill={ink} opacity="0.12" />
         <svg
           x={cupLeft}
           y="0"
@@ -75,6 +77,7 @@ export function CupStage({ groups, picks, openId, onOpen, shop, ink, drinkName, 
           viewBox={`${CUP_VIEW.x} ${CUP_VIEW.y} ${CUP_VIEW.width} ${CUP_VIEW.height}`}
           overflow="visible"
         >
+          <CupHalo size={look.size} colour={ink} />
           <Cup look={look} brandColour={shop.brandColour} logoUrl={shop.logoUrl} shopName={shop.name} />
         </svg>
         {labels.map(({ group, spot, y }) => {
