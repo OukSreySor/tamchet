@@ -11,7 +11,7 @@ import { headers } from "next/headers";
 import { after, connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { checkCheckout, type CheckoutError } from "@/lib/checkout";
-import { sendTelegram } from "@/lib/telegram";
+import { sendTelegramWithRetry } from "@/lib/telegram";
 import { orderAlertText, type OrderAlert } from "@/lib/telegram-message";
 import { pickLang } from "@/i18n";
 import { getOwnerWords } from "@/i18n/owner";
@@ -40,13 +40,15 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   // or broken Telegram never slows down or fails the order.
   const origin = (await headers()).get("origin");
   after(async () => {
-    const { data: alert } = await supabase.rpc("claim_order_alert", { p_order_id: saved.orderId });
+    const { data: alert, error: alertError } = await supabase.rpc("claim_order_alert", { p_order_id: saved.orderId });
+    if (alertError) console.error(`Order ${saved.orderId}: could not get its Telegram alert: ${alertError.message}`);
     if (!alert) return; // shop has no Telegram chat, or it was already sent
     // The message is in the language the owner picked on the dashboard (supabase/013_staff_lang.sql).
     const { data: shop } = await supabase.from("shops").select("staff_lang").eq("slug", checked.value.slug).maybeSingle();
     const words = getOwnerWords(pickLang(shop?.staff_lang)).alert;
     const orderScreen = origin ? `${origin}/dashboard/orders` : null;
-    await sendTelegram((alert as OrderAlert).chatId, orderAlertText(alert as OrderAlert, orderScreen, words));
+    const sent = await sendTelegramWithRetry((alert as OrderAlert).chatId, orderAlertText(alert as OrderAlert, orderScreen, words));
+    if (!sent) console.error(`Order ${saved.orderId}: the shop got no Telegram alert.`);
   });
 
   return { ok: true, orderId: saved.orderId, queueNumber: saved.queueNumber, total: saved.total };

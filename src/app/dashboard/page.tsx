@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { logout } from "../login/actions";
 import { createShop, updateHoldMinutes, updateMinutesPerDrink, updateShopColour } from "./actions";
 import { KhqrUpload } from "./khqr-upload";
+import { ShopOpenSwitch } from "./shop-open-switch";
 import { TelegramAlerts } from "./telegram/telegram-alerts";
 import { botUsername } from "@/lib/telegram";
 import { formatPrice, type Currency } from "@/lib/money";
@@ -63,7 +64,7 @@ async function DashboardContent({ searchParams }: Props) {
 
   const { data: shop } = await supabase
     .from("shops")
-    .select("id, name, slug, currency, brand_color, khqr_url, hold_minutes, avg_minutes_per_item")
+    .select("id, name, slug, currency, brand_color, khqr_url, hold_minutes, avg_minutes_per_item, is_open")
     .eq("owner_id", user.id)
     .maybeSingle();
 
@@ -101,6 +102,9 @@ async function DashboardContent({ searchParams }: Props) {
           <p className="text-lg font-semibold">{shop.name}</p>
           <p className="text-sm">{t(words.dashboard.customerLink, { link: `/s/${shop.slug}` })}</p>
           <p className="text-sm">{t(words.dashboard.currency, { currency: shop.currency })}</p>
+          <div className="mt-3">
+            <ShopOpenSwitch isOpen={shop.is_open} from="/dashboard" words={words} />
+          </div>
           <section className="mt-3 rounded bg-gray-50 p-3">
             <p className="text-sm text-gray-600">{words.dashboard.salesTitle}</p>
             <p className="text-3xl font-bold">{formatPrice(sales.total, currency)}</p>

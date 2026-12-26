@@ -59,6 +59,29 @@ export async function createShop(formData: FormData) {
   redirect("/dashboard");
 }
 
+// Opens or closes the shop for new orders. The form says which one, so a tap on an old
+// screen can't flip it the wrong way.
+export async function setShopOpen(formData: FormData) {
+  const open = formData.get("open");
+  if (open !== "true" && open !== "false") backWithError("generic");
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const { data, error } = await supabase
+    .from("shops")
+    .update({ is_open: open === "true" })
+    .eq("owner_id", user.id)
+    .select("id");
+  if (error) databaseError(error);
+  if (data.length === 0) backWithError("createShopFirst");
+
+  redirect(formData.get("from") === "/dashboard/orders" ? "/dashboard/orders" : "/dashboard");
+}
+
 // A colour like #8b5e3c (what the browser's colour picker sends).
 const COLOUR_PATTERN = /^#[0-9a-f]{6}$/;
 

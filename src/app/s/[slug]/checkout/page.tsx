@@ -63,7 +63,6 @@ async function Checkout({ params, searchParams }: Props) {
           currency: shop.currency as Currency,
           brandColour: shop.brand_color,
           isOpen: shop.is_open,
-          khqrUrl: shop.khqr_url,
           payments: paymentMethodsFor(shop),
         }}
         table={table}
