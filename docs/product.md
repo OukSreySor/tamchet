@@ -40,7 +40,7 @@ Version 1 is **pickup and dine-in only**. No delivery yet.
 2. **Menu manager:** add drinks, option groups (like "Size" or "Toppings") and the price of each option.
 3. **Live order screen:** new orders appear by themselves. Staff tap to move an order along (paid, making, ready, done).
 4. **Telegram alert:** a message to the shop's Telegram for every new order.
-5. **Today's sales:** the total of paid orders today, split by counter and KHQR.
+5. **Today's sales:** the total of paid orders today, split by cash and KHQR.
 6. **Table QR codes:** add tables, then download or print a QR for each table and one for pickup.
 7. **Khmer or English** on every shop page, and for the Telegram alerts.
 

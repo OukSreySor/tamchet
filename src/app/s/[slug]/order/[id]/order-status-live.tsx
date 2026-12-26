@@ -5,7 +5,8 @@
 //    shop changes the status or marks it paid (see supabase/008_order_status.sql).
 // 2. Backup: every 20 seconds, and when the customer comes back to the page, it asks
 //    for the status again, in case the live connection dropped (weak phone signal).
-// Both stop once the order is finished (collected, not collected or cancelled).
+// Both stop once the order is finished (collected, not collected or cancelled). A paid
+// order that was cancelled keeps updating until the shop marks the money as given back.
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -14,6 +15,7 @@ import { formatPrice, type Currency } from "@/lib/money";
 import {
   ORDER_STEPS,
   cambodiaTime,
+  cancelReasonText,
   isFinal,
   stepIndex,
   type OrderStatusView,
@@ -40,9 +42,11 @@ export function OrderStatusLive({ slug, initial, initialWait, shop, words, menuL
   // so it is asked for again with every backup check and every status change.
   const [wait, setWait] = useState(initialWait);
   const finished = isFinal(order.status);
+  const refundPending = order.status === "cancelled" && order.paymentStatus === "paid";
+  const stopUpdating = finished && !refundPending;
 
   useEffect(() => {
-    if (finished) return;
+    if (stopUpdating) return;
     const supabase = createClient();
 
     const channel = supabase
@@ -73,7 +77,7 @@ export function OrderStatusLive({ slug, initial, initialWait, shop, words, menuL
       document.removeEventListener("visibilitychange", onVisible);
       supabase.removeChannel(channel);
     };
-  }, [finished, order.orderId, slug]);
+  }, [stopUpdating, order.orderId, slug]);
 
   const headline: Record<OrderStatusView["status"], string> = {
     new: words.statusNew,
@@ -106,7 +110,19 @@ export function OrderStatusLive({ slug, initial, initialWait, shop, words, menuL
           {headline[order.status]}
         </p>
         {order.status === "cancelled" && order.cancelReason ? (
-          <p className="text-sm text-red-700">{t(words.cancelReason, { reason: order.cancelReason })}</p>
+          <p className="text-sm text-red-700">{t(words.cancelReason, { reason: cancelReasonText(order.cancelReason, words.cancelUnpaid) })}</p>
+        ) : null}
+        {/* Paid, then cancelled: tell them about their money */}
+        {refundPending ? (
+          <div className="w-full rounded bg-amber-100 p-3 text-amber-900">
+            <p className="text-lg font-bold">{t(words.refundTitle, { amount: formatPrice(order.total, shop.currency) })}</p>
+            <p className="text-sm">{t(words.refundAsk, { number: String(order.queueNumber) })}</p>
+          </div>
+        ) : null}
+        {order.paymentStatus === "refunded" ? (
+          <p className="w-full rounded bg-green-100 p-3 text-lg font-bold text-green-800">
+            ✓ {t(words.refunded, { amount: formatPrice(order.total, shop.currency) })}
+          </p>
         ) : null}
         {/* Where and when only matter while the order is still going */}
         {!finished ? <p className="text-sm text-gray-600">{howToGet}</p> : null}
@@ -148,6 +164,9 @@ export function OrderStatusLive({ slug, initial, initialWait, shop, words, menuL
           ) : (
             <p className="rounded-full bg-amber-100 px-4 py-1 font-semibold text-amber-800">{words.notPaid}</p>
           )}
+          {order.orderType === "pickup" && order.status === "new" && order.paymentStatus === "unpaid" ? (
+            <p className="text-sm font-semibold">{words.payToStart}</p>
+          ) : null}
           {order.paymentStatus === "unpaid" && order.paymentMethod === "khqr" && shop.khqrUrl ? (
             <KhqrPay khqrUrl={shop.khqrUrl} shopName={shop.name} amount={formatPrice(order.total, shop.currency)} words={words} />
           ) : null}

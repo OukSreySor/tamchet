@@ -19,14 +19,15 @@ export type CheckoutRequest = {
   orderType: OrderType;
   table: string | null; // dine-in only
   pickupAt: string | null; // "HH:MM" Cambodia time, or null for "as soon as possible"
-  phone: string;
+  phone: string | null; // may be empty for dine-in
   name: string;
   payment: PaymentMethod;
+  requestId: string; // made by the phone, so the same order sent twice is saved once
   lines: { menuItemId: string; optionIds: string[]; quantity: number }[];
 };
 
 // The error names match words in the translation files (errorPhone, errorTime...).
-export type CheckoutError = "errorCart" | "errorPhone" | "errorTime" | "errorTable" | "errorPayment" | "errorGeneric";
+export type CheckoutError = "errorCart" | "errorPhone" | "errorTime" | "errorTable" | "errorPayment" | "errorTooMany" | "errorGeneric";
 
 // Cambodian phone numbers: 0 + 8 or 9 digits (012 345 678), or +855 without the 0.
 // Spaces and dashes are fine. Returns the number as 0XXXXXXXX, or null.
@@ -91,12 +92,16 @@ export function checkCheckout(input: unknown, now: Date): Checked {
     pickupAt = data.pickupAt;
   }
 
-  const phone = normalisePhone(typeof data.phone === "string" ? data.phone : "");
-  if (!phone) return { ok: false, error: "errorPhone" };
+  // Pickup needs a phone number. At a table it can be empty, but a wrong number is still wrong.
+  const typedPhone = typeof data.phone === "string" ? data.phone.trim() : "";
+  const phone = normalisePhone(typedPhone);
+  if (!phone && (orderType === "pickup" || typedPhone)) return { ok: false, error: "errorPhone" };
 
   const name = (typeof data.name === "string" ? data.name : "").trim().slice(0, MAX_NAME_LENGTH);
 
   if (!isPaymentMethod(data.payment)) return { ok: false, error: "errorPayment" };
 
-  return { ok: true, value: { slug, orderType, table, pickupAt, phone, name, payment: data.payment, lines } };
+  if (typeof data.requestId !== "string" || !isUuid(data.requestId)) return { ok: false, error: "errorGeneric" };
+
+  return { ok: true, value: { slug, orderType, table, pickupAt, phone, name, payment: data.payment, requestId: data.requestId, lines } };
 }

@@ -1,6 +1,6 @@
 -- TamChet database schema (Supabase / PostgreSQL): the first four tables.
 -- Prices are whole numbers in the smallest unit (US cents or riel).
--- Run this first on a new project, then 001_owner_rules.sql, then 002 to 013 in order.
+-- Run this first on a new project, then 001_owner_rules.sql, then 002 to 014 in order.
 -- Later files add more columns to shops (brand_color, khqr_url, staff_lang) and
 -- orders, and the other tables. docs/database.md lists every table as built in v1.
 

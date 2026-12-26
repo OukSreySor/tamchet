@@ -13,6 +13,7 @@ import { MAX_QUANTITY } from "@/lib/builder";
 import { parseCart, readCartText, saveCart, subscribeToCart, type CartLine } from "@/lib/cart";
 import { MAX_NAME_LENGTH, type CheckoutRequest, type OrderType } from "@/lib/checkout";
 import { shopLink } from "@/lib/links";
+import { forgetRequestId, requestIdFor } from "@/lib/order-request";
 import { formatPrice, type Currency } from "@/lib/money";
 import type { PaymentMethod } from "@/lib/payment";
 import { t, type Dictionary } from "@/i18n";
@@ -74,7 +75,8 @@ export function CheckoutForm({ shop, table, menu, words, menuLink, keep }: Props
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const request: CheckoutRequest = {
+    setMessage(null);
+    const order: Omit<CheckoutRequest, "requestId"> = {
       slug: shop.slug,
       orderType,
       table: orderType === "dine_in" ? table : null,
@@ -85,9 +87,18 @@ export function CheckoutForm({ shop, table, menu, words, menuLink, keep }: Props
       lines: matched.map((item) => item.line), // ids and quantities only, no prices
     };
     startTransition(async () => {
-      const result = await placeOrder(request);
+      let result: Awaited<ReturnType<typeof placeOrder>>;
+      try {
+        result = await placeOrder({ ...order, requestId: requestIdFor(order) });
+      } catch (error) {
+        // The signal dropped, so we can't know if the shop got it. Sending it again is safe.
+        console.error("No answer after sending the order.", error);
+        setMessage({ kind: "error", text: words.errorConnection });
+        return;
+      }
       if (result.ok) {
         setSent(true);
+        forgetRequestId(shop.slug);
         saveCart(shop.slug, []); // the shop has it now, so empty the order on the phone
         router.push(shopLink(shop.slug, `/order/${result.orderId}`, keep));
       } else setMessage({ kind: "error", text: result.error === "closed" ? words.closed : words[result.error] });
@@ -182,7 +193,7 @@ export function CheckoutForm({ shop, table, menu, words, menuLink, keep }: Props
       {/* 3. Contact */}
       <div className="flex flex-col gap-1">
         <label htmlFor="phone" className="font-semibold">
-          {words.phone}
+          {orderType === "dine_in" ? words.phoneOptional : words.phone}
         </label>
         <input
           id="phone"
@@ -192,7 +203,7 @@ export function CheckoutForm({ shop, table, menu, words, menuLink, keep }: Props
           value={phone}
           onChange={(event) => setPhone(event.target.value)}
           placeholder="012 345 678"
-          required
+          required={orderType === "pickup"}
           className="rounded border p-2"
         />
         <p className="text-xs text-gray-600">{words.phoneHint}</p>

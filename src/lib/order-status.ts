@@ -1,7 +1,7 @@
 // What the customer's status page shows, and the steps an order goes through.
 // Plain types and functions, so a future mobile app can use the same rules.
 
-import type { PaymentMethod } from "./payment";
+import type { PaymentMethod, PaymentStatus } from "./payment";
 
 export type OrderStatus = "new" | "making" | "ready" | "done" | "not_collected" | "cancelled";
 
@@ -9,7 +9,7 @@ export type OrderStatusView = {
   orderId: string;
   queueNumber: number;
   status: OrderStatus;
-  paymentStatus: "unpaid" | "paid";
+  paymentStatus: PaymentStatus;
   paymentMethod: PaymentMethod;
   cancelReason: string | null;
   orderType: "dine_in" | "pickup";
@@ -33,6 +33,14 @@ export function stepIndex(status: OrderStatus): number {
 // Is this order finished, so the page can stop listening for changes?
 export function isFinal(status: OrderStatus): boolean {
   return status === "done" || status === "not_collected" || status === "cancelled";
+}
+
+// The reason the database saves when it cancels an unpaid pickup order by itself
+// (supabase/014_safe_orders.sql). Pages show it in the reader's language.
+const UNPAID_REASON = "tamchet:unpaid";
+
+export function cancelReasonText(reason: string, unpaidWords: string): string {
+  return reason === UNPAID_REASON ? unpaidWords : reason;
 }
 
 // "14:30" in Cambodia time (UTC+7), for a pickup time.
