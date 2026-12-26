@@ -2,6 +2,7 @@
 // The usual order takes 2 taps: "Ready", then "Handed over".
 // The database checks the same rules again (supabase/009_order_screen.sql).
 
+import type { CupChoice } from "./cup";
 import type { OrderStatus } from "./order-status";
 import type { PaidBy, PaymentMethod, PaymentStatus } from "./payment";
 
@@ -38,9 +39,10 @@ export type BoardOrder = {
   cancelReason: string | null;
   total: number;
   createdAt: string;
+  paidAt: string | null;
   readyAt: string | null; // when staff marked it ready
   noShows: number; // earlier orders from this phone that were never collected
-  items: { name: string; quantity: number; options: string[] }[];
+  items: { name: string; quantity: number; options: CupChoice[] }[]; // options in the menu's order
 };
 
 type Change = { from: OrderStatus[]; set: { status?: OrderStatus; payment_status?: PaymentStatus } };
@@ -109,6 +111,26 @@ export const SHOW_BEFORE_MINUTES = 10;
 export function isDueNow(pickupAt: string | null, now: Date): boolean {
   if (!pickupAt) return true;
   return new Date(pickupAt).getTime() - SHOW_BEFORE_MINUTES * 60_000 <= now.getTime();
+}
+
+// How many minutes a customer has been waiting for an order that isn't ready yet, or null.
+// It counts from when the shop could start: a pickup order once it is paid, and a set-time
+// order once it moves up to "Now".
+export function waitingMinutes(
+  order: Pick<BoardOrder, "status" | "orderType" | "paymentStatus" | "createdAt" | "paidAt" | "pickupAt">,
+  now: Date,
+): number | null {
+  if ((order.status !== "new" && order.status !== "making") || mustPayFirst(order)) return null;
+  if (!isDueNow(order.pickupAt, now)) return null;
+  const paid = order.orderType === "pickup" && order.paidAt ? Date.parse(order.paidAt) : 0;
+  const due = order.pickupAt ? Date.parse(order.pickupAt) - SHOW_BEFORE_MINUTES * 60_000 : 0;
+  const minutes = Math.floor((now.getTime() - Math.max(Date.parse(order.createdAt), paid, due)) / 60_000);
+  return Math.max(minutes, 0); // the screen's clock can be a little behind
+}
+
+// When the waiting time on a card turns amber, then red.
+export function waitColour(minutes: number): "normal" | "slow" | "late" {
+  return minutes >= 20 ? "late" : minutes >= 10 ? "slow" : "normal";
 }
 
 // Today's date in Cambodia, like "2026-12-25", to load today's orders.

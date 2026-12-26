@@ -77,5 +77,5 @@ src/
                        order steps, wait time, sales, tables, Telegram, Supabase clients
   i18n/                km.json, en.json (customers); owner-km.json, owner-en.json (shop side)
 supabase/
-  schema.sql, 001-014  database tables, security rules and functions, run in order
+  schema.sql, 001-015  database tables, security rules and functions, run in order
 ```

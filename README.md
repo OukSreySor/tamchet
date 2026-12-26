@@ -57,7 +57,7 @@ In Supabase, open **SQL Editor** and run these files from the `supabase/` folder
 
 1. `schema.sql` (the first tables)
 2. `001_owner_rules.sql` (owners only change their own shop)
-3. `002_orders.sql` to `014_safe_orders.sql`, in number order
+3. `002_orders.sql` to `015_option_order.sql`, in number order
 
 `011_hold_time.sql` turns on **pg_cron** (free, built into Supabase) and adds a job that runs every 5 minutes to mark ready orders "not collected". `014_safe_orders.sql` adds a second job that cancels pickup orders nobody paid for. You can see both on the Cron page in the Supabase dashboard.
 

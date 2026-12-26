@@ -173,6 +173,8 @@
     "later": "Later (set pickup time)",
     "laterHelp": "These move up to Now 10 minutes before their time.",
     "finished": "Finished today ({count})",
+    "waiting": "{minutes} min",
+    "waitingLong": "{hours} h {minutes} min",
     "table": "Table {table}",
     "pickupAt": "Pickup at {time}",
     "pickupNow": "Pickup now",
