@@ -14,6 +14,7 @@ import { formatPrice, type Currency } from "@/lib/money";
 import {
   ORDER_STEPS,
   cambodiaTime,
+  cancelReasonText,
   isFinal,
   stepIndex,
   type OrderStatusView,
@@ -106,8 +107,10 @@ export function OrderStatusLive({ slug, initial, initialWait, shop, words, menuL
           {headline[order.status]}
         </p>
         {order.status === "cancelled" && order.cancelReason ? (
-          <p className="text-sm text-red-700">{t(words.cancelReason, { reason: order.cancelReason })}</p>
+          <p className="text-sm text-red-700">{t(words.cancelReason, { reason: cancelReasonText(order.cancelReason, words.cancelUnpaid) })}</p>
         ) : null}
+        {order.status === "cancelled" && order.paymentStatus === "paid" ? <p className="text-sm font-semibold">{words.refundAsk}</p> : null}
+        {order.paymentStatus === "refunded" ? <p className="font-semibold text-green-700">{words.refunded}</p> : null}
         {/* Where and when only matter while the order is still going */}
         {!finished ? <p className="text-sm text-gray-600">{howToGet}</p> : null}
         {/* Rough wait, only while the order is still waiting to be made */}
@@ -148,6 +151,9 @@ export function OrderStatusLive({ slug, initial, initialWait, shop, words, menuL
           ) : (
             <p className="rounded-full bg-amber-100 px-4 py-1 font-semibold text-amber-800">{words.notPaid}</p>
           )}
+          {order.orderType === "pickup" && order.status === "new" && order.paymentStatus === "unpaid" ? (
+            <p className="text-sm font-semibold">{words.payToStart}</p>
+          ) : null}
           {order.paymentStatus === "unpaid" && order.paymentMethod === "khqr" && shop.khqrUrl ? (
             <KhqrPay khqrUrl={shop.khqrUrl} shopName={shop.name} amount={formatPrice(order.total, shop.currency)} words={words} />
           ) : null}

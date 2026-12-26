@@ -3,30 +3,33 @@
 // The database checks the same rules again (supabase/009_order_screen.sql).
 
 import type { OrderStatus } from "./order-status";
-import type { PaymentMethod } from "./payment";
+import type { PaidBy, PaymentMethod, PaymentStatus } from "./payment";
 
 export type OrderAction =
   | "start" // new -> making (optional)
   | "ready" // new or making -> ready
   | "done" // ready -> done (handed over)
   | "paidDone" // ready -> done and paid, in one tap
-  | "paid" // mark paid
+  | "paid" // mark paid, or correct how it was paid
   | "unpaid" // undo "paid"
   | "cancel" // with a reason
   | "undoDone" // done -> ready, for a mistaken tap
-  | "collectedLate"; // not_collected -> done
+  | "collectedLate" // not_collected -> done
+  | "refunded" // a paid, cancelled order: the money was given back
+  | "undoRefund"; // refunded -> paid, for a mistaken tap
 
 export const ORDER_ACTIONS: readonly OrderAction[] = [
-  "start", "ready", "done", "paidDone", "paid", "unpaid", "cancel", "undoDone", "collectedLate",
+  "start", "ready", "done", "paidDone", "paid", "unpaid", "cancel", "undoDone", "collectedLate", "refunded", "undoRefund",
 ];
 
 export type BoardOrder = {
   id: string;
   queueNumber: number;
-  isFromYesterday: boolean; // numbers restart at midnight, so staff must see which day
+  earlierDay: string | null; // null = today, "yesterday", or a date like "24/12": numbers restart at midnight
   status: OrderStatus;
-  paymentStatus: "unpaid" | "paid";
-  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  paymentMethod: PaymentMethod; // what the customer chose
+  paidBy: PaidBy | null; // how they really paid
   orderType: "dine_in" | "pickup";
   table: string | null;
   pickupAt: string | null;
@@ -40,7 +43,7 @@ export type BoardOrder = {
   items: { name: string; quantity: number; options: string[] }[];
 };
 
-type Change = { from: OrderStatus[]; set: { status?: OrderStatus; payment_status?: "paid" | "unpaid" } };
+type Change = { from: OrderStatus[]; set: { status?: OrderStatus; payment_status?: PaymentStatus } };
 
 const ACTIVE: OrderStatus[] = ["new", "making", "ready"];
 const NOT_CANCELLED: OrderStatus[] = ["new", "making", "ready", "done", "not_collected"];
@@ -67,7 +70,21 @@ export function planChange(action: OrderAction): Change {
       return { from: ["done"], set: { status: "ready" } };
     case "collectedLate":
       return { from: ["not_collected"], set: { status: "done" } };
+    case "refunded":
+      return { from: ["cancelled"], set: { payment_status: "refunded" } };
+    case "undoRefund":
+      return { from: ["cancelled"], set: { payment_status: "paid" } };
   }
+}
+
+// These two need to know how the customer paid.
+export function needsPaidBy(action: OrderAction): boolean {
+  return action === "paid" || action === "paidDone";
+}
+
+// Paid, then cancelled: the shop still has to give the money back.
+export function needsRefund(order: Pick<BoardOrder, "status" | "paymentStatus">): boolean {
+  return order.status === "cancelled" && order.paymentStatus === "paid";
 }
 
 // A pickup order must be paid before the shop makes it (so no-shows cost nothing).
@@ -79,7 +96,7 @@ export function mustPayFirst(order: Pick<BoardOrder, "orderType" | "paymentStatu
 export function mainAction(order: Pick<BoardOrder, "status" | "orderType" | "paymentStatus">): OrderAction | null {
   if (order.status === "new" || order.status === "making") return mustPayFirst(order) ? "paid" : "ready";
   if (order.status === "ready") return order.paymentStatus === "unpaid" ? "paidDone" : "done";
-  return null;
+  return needsRefund(order) ? "refunded" : null;
 }
 
 export function isActive(status: OrderStatus): boolean {
@@ -99,13 +116,26 @@ export function cambodiaToday(now: Date): string {
   return new Date(now.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-// Which orders the order screen loads: all of today's, plus unfinished ones from the last
-// 24 hours. Written for Supabase's .or().
+// null for today, "yesterday", or a date like "24/12". orderDate is like "2026-12-24".
+export function earlierDay(orderDate: string, now: Date): string | null {
+  if (orderDate === cambodiaToday(now)) return null;
+  if (orderDate === cambodiaToday(new Date(now.getTime() - 24 * 60 * 60 * 1000))) return "yesterday";
+  const [, month, day] = orderDate.split("-");
+  return `${day}/${month}`;
+}
+
+// Which orders the order screen loads: all of today's, unfinished ones from the last
+// 24 hours, and refunds still to give back from the last 7 days. Written for Supabase's .or().
 const KEEP_UNFINISHED_HOURS = 24;
+const KEEP_REFUNDS_HOURS = 7 * 24;
 
 export function boardFilter(now: Date): string {
-  const since = new Date(now.getTime() - KEEP_UNFINISHED_HOURS * 60 * 60 * 1000).toISOString();
-  return `order_date.eq.${cambodiaToday(now)},and(status.in.(${ACTIVE.join(",")}),created_at.gte."${since}")`;
+  const since = (hours: number) => new Date(now.getTime() - hours * 60 * 60 * 1000).toISOString();
+  return [
+    `order_date.eq.${cambodiaToday(now)}`,
+    `and(status.in.(${ACTIVE.join(",")}),created_at.gte."${since(KEEP_UNFINISHED_HOURS)}")`,
+    `and(status.eq.cancelled,payment_status.eq.paid,created_at.gte."${since(KEEP_REFUNDS_HOURS)}")`,
+  ].join(",");
 }
 
 // When a ready order turns into "not collected" if nobody picks it up (issue #15).

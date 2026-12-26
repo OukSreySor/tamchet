@@ -70,14 +70,15 @@ async function DashboardContent({ searchParams }: Props) {
 
   const error = errorText(words, (await searchParams).error);
 
-  // Today's sales (Cambodia date): only paid orders that were not cancelled or left uncollected.
-  const { data: todayRows } = shop
+  // Today's sales (Cambodia date): only paid orders that were not cancelled.
+  const { data: todayRows, error: salesError } = shop
     ? await supabase
         .from("orders")
-        .select("status, payment_status, payment_method, total")
+        .select("status, payment_status, paid_by, total")
         .eq("shop_id", shop.id)
         .eq("order_date", today())
-    : { data: null };
+    : { data: null, error: null };
+  if (salesError) console.error(`Could not load today's sales: ${salesError.message}`);
   const sales = summariseSales((todayRows ?? []) as SaleRow[]);
 
   // Telegram alerts box: is the bot set up, and is this shop's chat connected?
@@ -107,11 +108,12 @@ async function DashboardContent({ searchParams }: Props) {
           </div>
           <section className="mt-3 rounded bg-gray-50 p-3">
             <p className="text-sm text-gray-600">{words.dashboard.salesTitle}</p>
-            <p className="text-3xl font-bold">{formatPrice(sales.total, currency)}</p>
+            {salesError ? <p className="text-sm text-red-700">{words.errors.reload}</p> : null}
+            <p className="text-3xl font-bold">{salesError ? "—" : formatPrice(sales.total, currency)}</p>
             <p className="text-sm text-gray-600">
               {t(words.dashboard.salesLine, {
                 count: String(sales.orders),
-                counter: formatPrice(sales.counter, currency),
+                cash: formatPrice(sales.cash, currency),
                 khqr: formatPrice(sales.khqr, currency),
               })}
             </p>

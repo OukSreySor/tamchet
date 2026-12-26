@@ -1,6 +1,6 @@
 # Database
 
-The database is PostgreSQL on Supabase. The SQL is in the [../supabase/](../supabase/) folder: `schema.sql`, then `001` to `013`, run in that order (see the README).
+The database is PostgreSQL on Supabase. The SQL is in the [../supabase/](../supabase/) folder: `schema.sql`, then `001` to `014`, run in that order (see the README).
 
 Every table that belongs to a shop has `shop_id`, so each shop only sees its own data (see row-level security in [architecture.md](architecture.md)).
 
@@ -85,7 +85,7 @@ The shop's dine-in tables. Named `dining_tables` because "tables" is confusing i
 | label | text | What the QR shows and opens, like `5` or `Window 2`. Unique per shop |
 | sort_order | int | Position on the tables page |
 
-### orders (002, with columns from 010, 011, 012)
+### orders (002, with columns from 010, 011, 012, 014)
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -98,10 +98,13 @@ The shop's dine-in tables. Named `dining_tables` because "tables" is confusing i
 | pickup_at | timestamptz | Chosen pickup time (empty = as soon as possible) |
 | customer_name, customer_phone | text | From checkout. Never shown to other customers |
 | status | text | `new`, `making`, `ready`, `done`, `not_collected` or `cancelled` |
-| payment_method | text | `khqr` or `counter` |
-| payment_status | text | `unpaid` or `paid` |
+| payment_method | text | What the customer chose: `khqr` or `counter` |
+| payment_status | text | `unpaid`, `paid`, or `refunded` (a paid order that was cancelled) |
+| paid_by | text | How it was really paid: `cash` or `khqr` (014) |
+| paid_at | timestamptz | When it was marked paid. Empty for orders paid before 014 |
+| request_id | uuid | Made by the phone, unique per shop, so an order sent twice is saved once (014) |
 | total | int | Order total, smallest unit |
-| cancel_reason | text | Required when cancelled; the customer sees it |
+| cancel_reason | text | Required when cancelled; the customer sees it. `tamchet:unpaid` = cancelled by the timed job, shown in the reader's language |
 | alert_sent_at | timestamptz | When the Telegram alert went out (one alert per order) |
 | ready_at | timestamptz | When it became ready, for the hold time |
 | expected_ready_at | timestamptz | The first wait guess, for "taking longer than usual" |
@@ -123,13 +126,14 @@ Which Telegram chat gets each shop's alerts (`chat_id`, `chat_title`), plus a on
 
 | Function | Who calls it | What it does |
 | --- | --- | --- |
-| `place_order` (007) | customers | Checks everything, prices from the database, queue number, saves the order |
+| `place_order` (007, 014) | customers | Checks everything, prices from the database, queue number, saves the order |
 | `get_order_status` (008) | customers | One order's status, without name or phone |
-| `get_wait` (012) | customers | Orders waiting and rough minutes; for an order also "late" |
+| `get_wait` (012, 014) | customers | Orders waiting and rough minutes; for an order also "late" |
 | `link_telegram_chat`, `claim_order_alert` (010) | the website | Connects a chat; gets one order's alert once |
 | `mark_not_collected` (011) | pg_cron every 5 minutes | Ready orders past the hold time become `not_collected` |
-| `check_order_change` (009) | trigger | Allows only the right status steps |
-| `touch_order`, `broadcast_order_status` (008), `set_ready_at` (011), `set_expected_ready` (012) | triggers | Keep times right and tell the customer's page about changes |
+| `cancel_unpaid_pickups` (014) | pg_cron every 5 minutes | Cancels pickup orders still unpaid after 3 hours |
+| `check_order_change` (009, 014) | trigger | Allows only the right status steps |
+| `touch_order`, `broadcast_order_status` (008), `set_ready_at` (011), `set_expected_ready` (012, 014), `set_payment_details` (014) | triggers | Keep times right and tell the customer's page about changes |
 | `owns_shop` (003), `next_queue_number` (002) | other rules | Photo storage check; next queue number |
 
 ## Security rules (row-level security)

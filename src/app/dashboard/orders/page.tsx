@@ -1,6 +1,6 @@
 // The shop's live order screen: /dashboard/orders.
-// The server loads today's orders, and unfinished ones from the last 24 hours, so an
-// order placed just before midnight doesn't disappear. OrdersBoard (in the browser) shows them and
+// The server loads today's orders, and unfinished ones and open refunds from
+// before, so an order placed just before midnight doesn't disappear. OrdersBoard (in the browser) shows them and
 // reloads the list by itself when an order comes in or changes.
 
 import { Suspense } from "react";
@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Currency } from "@/lib/money";
-import { boardFilter, cambodiaToday, type BoardOrder } from "@/lib/order-flow";
+import { boardFilter, earlierDay, type BoardOrder } from "@/lib/order-flow";
 import { ShopOpenSwitch } from "../shop-open-switch";
 import { OrdersBoard } from "./orders-board";
 import { t } from "@/i18n";
@@ -24,6 +24,7 @@ type Row = {
   status: BoardOrder["status"];
   payment_status: BoardOrder["paymentStatus"];
   payment_method: BoardOrder["paymentMethod"];
+  paid_by: BoardOrder["paidBy"];
   order_type: BoardOrder["orderType"];
   pickup_at: string | null;
   customer_name: string | null;
@@ -50,11 +51,10 @@ async function OrdersContent() {
   if (!shop) redirect("/dashboard");
 
   const now = new Date();
-  const today = cambodiaToday(now);
   const { data, error } = await supabase
     .from("orders")
     .select(
-      "id, order_date, queue_number, status, payment_status, payment_method, order_type, pickup_at, customer_name, customer_phone, cancel_reason, total, created_at, ready_at, dining_tables(label), order_items(item_name, quantity, order_item_options(option_name))",
+      "id, order_date, queue_number, status, payment_status, payment_method, paid_by, order_type, pickup_at, customer_name, customer_phone, cancel_reason, total, created_at, ready_at, dining_tables(label), order_items(item_name, quantity, order_item_options(option_name))",
     )
     .eq("shop_id", shop.id)
     .or(boardFilter(now))
@@ -82,10 +82,11 @@ async function OrdersContent() {
   const orders: BoardOrder[] = rows.map((row) => ({
     id: row.id,
     queueNumber: row.queue_number,
-    isFromYesterday: row.order_date !== today,
+    earlierDay: earlierDay(row.order_date, now),
     status: row.status,
     paymentStatus: row.payment_status,
     paymentMethod: row.payment_method,
+    paidBy: row.paid_by,
     orderType: row.order_type,
     table: row.dining_tables?.label ?? null,
     pickupAt: row.pickup_at,

@@ -20,7 +20,7 @@ export type PlaceOrderResult =
   | { ok: true; orderId: string; queueNumber: number; total: number }
   | { ok: false; error: CheckoutError | "closed" };
 
-const KNOWN_ERRORS = ["errorCart", "errorPhone", "errorTime", "errorTable", "errorPayment", "errorGeneric", "closed"];
+const KNOWN_ERRORS = ["errorCart", "errorPhone", "errorTime", "errorTable", "errorPayment", "errorTooMany", "errorGeneric", "closed"];
 
 export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   await connection();

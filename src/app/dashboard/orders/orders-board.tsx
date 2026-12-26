@@ -4,17 +4,19 @@
 // - New and changed orders arrive by themselves: Supabase Realtime tells the page,
 //   and the page reloads the list. A backup reload runs every 30 seconds too.
 // - Each order has one big button for its next step, so a usual order is 2 taps.
+// - Unpaid pickup orders wait in their own list until staff mark them paid.
 // - Set-time orders wait under "Later" until 10 minutes before their time.
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { formatPrice, type Currency } from "@/lib/money";
-import { cambodiaTime } from "@/lib/order-status";
-import { holdUntil, isActive, isDueNow, mainAction, mustPayFirst, type BoardOrder, type OrderAction } from "@/lib/order-flow";
+import { cambodiaTime, cancelReasonText } from "@/lib/order-status";
+import { PAID_BY, type PaidBy } from "@/lib/payment";
+import { holdUntil, isActive, isDueNow, mainAction, mustPayFirst, needsPaidBy, needsRefund, type BoardOrder, type OrderAction } from "@/lib/order-flow";
 import { t } from "@/i18n";
 import type { OwnerWords } from "@/i18n/owner";
-import { changeOrder } from "./actions";
+import { changeOrder, type ChangeDetails } from "./actions";
 
 type Props = { shopId: string; currency: Currency; holdMinutes: number; orders: BoardOrder[]; words: OwnerWords };
 
@@ -76,17 +78,20 @@ export function OrdersBoard({ shopId, currency, holdMinutes, orders, words }: Pr
   }
 
   const active = orders.filter((order) => isActive(order.status));
-  const dueNow = active.filter((order) => isDueNow(order.pickupAt, now));
-  const later = active
+  const waitingPay = active.filter(mustPayFirst);
+  const queue = active.filter((order) => !mustPayFirst(order));
+  const dueNow = queue.filter((order) => isDueNow(order.pickupAt, now));
+  const later = queue
     .filter((order) => !isDueNow(order.pickupAt, now))
     .sort((a, b) => (a.pickupAt ?? "").localeCompare(b.pickupAt ?? ""));
-  const finished = orders.filter((order) => !isActive(order.status)).reverse();
+  const refunds = orders.filter(needsRefund);
+  const finished = orders.filter((order) => !isActive(order.status) && !needsRefund(order)).reverse();
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-gray-600">
-          {t(words.orders.summary, { now: String(dueNow.length), later: String(later.length), finished: String(finished.length) })}
+          {t(words.orders.summary, { now: String(dueNow.length), unpaid: String(waitingPay.length), later: String(later.length), finished: String(finished.length) })}
         </p>
         <button onClick={toggleSound} className="rounded border px-3 py-1 text-sm">
           {audio ? words.orders.soundOn : words.orders.soundOff}
@@ -102,6 +107,30 @@ export function OrdersBoard({ shopId, currency, holdMinutes, orders, words }: Pr
           ))}
         </div>
       </section>
+
+      {waitingPay.length > 0 ? (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">{words.orders.waitingPay}</h2>
+          <p className="text-sm text-gray-600">{words.orders.waitingPayHelp}</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {waitingPay.map((order) => (
+              <OrderCard key={order.id} order={order} currency={currency} holdMinutes={holdMinutes} words={words} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {refunds.length > 0 ? (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">{words.orders.refundTitle}</h2>
+          <p className="text-sm text-gray-600">{words.orders.refundHelp}</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {refunds.map((order) => (
+              <OrderCard key={order.id} order={order} currency={currency} holdMinutes={holdMinutes} words={words} />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {later.length > 0 ? (
         <section className="flex flex-col gap-3">
@@ -140,10 +169,10 @@ function OrderCard({ order, currency, holdMinutes, words }: CardProps) {
   // in the same place, so a quick double tap on "Ready" can't also hand the order over.
   const [resting, setResting] = useState(false);
 
-  function run(action: OrderAction, cancelReason?: string) {
+  function run(action: OrderAction, details?: ChangeDetails) {
     setError(null);
     startTransition(async () => {
-      const result = await changeOrder(order.id, action, cancelReason);
+      const result = await changeOrder(order.id, action, details);
       if (!result.ok) {
         setError(words.errors[result.error]);
         return;
@@ -162,7 +191,27 @@ function OrderCard({ order, currency, holdMinutes, words }: CardProps) {
         ? t(words.orders.pickupAt, { time: cambodiaTime(order.pickupAt) })
         : words.orders.pickupNow;
   const buttons = words.orderButtons;
+  const mainWords: Partial<Record<OrderAction, string>> = { ready: buttons.ready, done: buttons.done, refunded: buttons.refunded };
   const finished = !isActive(order.status);
+  const methodWords: Record<PaidBy, string> = { khqr: "KHQR", cash: words.orders.cash };
+  // What the customer chose comes first, so the usual tap is the big black button.
+  const paidByButtons = order.paymentMethod === "khqr" ? PAID_BY : [...PAID_BY].reverse();
+  const otherPaidBy: PaidBy = order.paidBy === "khqr" ? "cash" : "khqr";
+  const refund = needsRefund(order);
+  const paymentText = refund
+    ? words.orders.refundNeeded
+    : order.paymentStatus === "refunded"
+      ? words.orders.refunded
+      : order.paymentStatus === "paid"
+        ? `${words.orders.paid} · ${order.paidBy ? methodWords[order.paidBy] : ""}`
+        : `${words.orders.unpaid} · ${order.paymentMethod === "khqr" ? "KHQR" : words.orders.counter}`;
+  const paymentColour = refund
+    ? "bg-red-600 text-white"
+    : order.paymentStatus === "paid"
+      ? "bg-green-600 text-white"
+      : order.paymentStatus === "refunded"
+        ? "bg-gray-200"
+        : "bg-amber-100 text-amber-800";
   const heldUntil = order.status === "ready" ? holdUntil(order, holdMinutes) : null;
 
   return (
@@ -170,21 +219,14 @@ function OrderCard({ order, currency, holdMinutes, words }: CardProps) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-3xl font-bold">#{order.queueNumber}</p>
-          {order.isFromYesterday ? (
-            <p className="w-fit rounded bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-800">{words.orders.yesterday}</p>
+          {order.earlierDay ? (
+            <p className="w-fit rounded bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-800">{order.earlierDay === "yesterday" ? words.orders.yesterday : order.earlierDay}</p>
           ) : null}
           <p className="text-sm font-semibold">{where}</p>
         </div>
         <div className="flex flex-col items-end gap-1 text-sm">
           <span className="rounded bg-gray-100 px-2 py-0.5">{words.orderStatus[order.status]}</span>
-          <span
-            className={`rounded px-2 py-0.5 font-semibold ${
-              order.paymentStatus === "paid" ? "bg-green-600 text-white" : "bg-amber-100 text-amber-800"
-            }`}
-          >
-            {order.paymentStatus === "paid" ? words.orders.paid : words.orders.unpaid} ·{" "}
-            {order.paymentMethod === "khqr" ? "KHQR" : words.orders.counter}
-          </span>
+          <span className={`rounded px-2 py-0.5 font-semibold ${paymentColour}`}>{paymentText}</span>
         </div>
       </div>
 
@@ -219,19 +261,32 @@ function OrderCard({ order, currency, holdMinutes, words }: CardProps) {
       {heldUntil ? (
         <p className="text-sm text-gray-600">{t(words.orders.heldUntil, { time: cambodiaTime(heldUntil.toISOString()) })}</p>
       ) : null}
-      {order.status === "cancelled" && order.cancelReason ? <p className="text-sm text-red-700">{t(words.orders.reason, { reason: order.cancelReason })}</p> : null}
-      {mustPayFirst(order) && isActive(order.status) ? (
-        <p className="text-sm text-amber-800">{words.orders.payFirstNote}</p>
-      ) : null}
+      {order.status === "cancelled" && order.cancelReason ? <p className="text-sm text-red-700">{t(words.orders.reason, { reason: cancelReasonText(order.cancelReason, words.orders.notPaidInTime) })}</p> : null}
 
-      {/* The one big button */}
-      {main ? (
+      {/* The one big button, or two when staff must say how it was paid */}
+      {main && needsPaidBy(main) ? (
+        <div className="flex flex-col gap-1">
+          <p className="text-sm font-semibold">{main === "paidDone" ? words.orders.paidDoneWith : words.orders.paidWith}</p>
+          <div className="grid grid-cols-2 gap-2">
+            {paidByButtons.map((paidBy, index) => (
+              <button
+                key={paidBy}
+                onClick={() => run(main, { paidBy })}
+                disabled={isPending || resting}
+                className={`rounded-lg border-2 border-black p-4 text-lg font-bold disabled:opacity-40 ${index === 0 ? "bg-black text-white" : ""}`}
+              >
+                {methodWords[paidBy]}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : main ? (
         <button
           onClick={() => run(main)}
           disabled={isPending || resting}
           className="rounded-lg bg-black p-4 text-lg font-bold text-white disabled:opacity-40"
         >
-          {isPending ? "..." : buttons[main]}
+          {isPending ? "..." : mainWords[main]}
         </button>
       ) : null}
 
@@ -242,9 +297,29 @@ function OrderCard({ order, currency, holdMinutes, words }: CardProps) {
             {buttons.start}
           </button>
         ) : null}
-        {order.status !== "cancelled" && main !== "paid" && main !== "paidDone" ? (
-          <button onClick={() => run(order.paymentStatus === "paid" ? "unpaid" : "paid")} disabled={isPending} className="underline">
-            {order.paymentStatus === "paid" ? buttons.unpaid : buttons.paid}
+        {order.status !== "cancelled" && order.paymentStatus === "unpaid" && !(main && needsPaidBy(main)) ? (
+          <span className="flex gap-3">
+            {words.orders.paidWith}
+            {paidByButtons.map((paidBy) => (
+              <button key={paidBy} onClick={() => run("paid", { paidBy })} disabled={isPending} className="underline">
+                {methodWords[paidBy]}
+              </button>
+            ))}
+          </span>
+        ) : null}
+        {order.status !== "cancelled" && order.paymentStatus === "paid" ? (
+          <>
+            <button onClick={() => run("paid", { paidBy: otherPaidBy })} disabled={isPending} className="underline">
+              {t(buttons.changePaidBy, { method: methodWords[otherPaidBy] })}
+            </button>
+            <button onClick={() => run("unpaid")} disabled={isPending} className="underline">
+              {buttons.unpaid}
+            </button>
+          </>
+        ) : null}
+        {order.paymentStatus === "refunded" ? (
+          <button onClick={() => run("undoRefund")} disabled={isPending} className="underline">
+            {buttons.undoRefund}
           </button>
         ) : null}
         {order.status === "done" ? (
@@ -275,7 +350,7 @@ function OrderCard({ order, currency, holdMinutes, words }: CardProps) {
           />
           <div className="flex gap-3 text-sm">
             <button
-              onClick={() => run("cancel", reason)}
+              onClick={() => run("cancel", { reason })}
               disabled={isPending || !reason.trim()}
               className="rounded bg-red-600 px-3 py-1 text-white disabled:opacity-40"
             >
