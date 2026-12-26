@@ -30,13 +30,13 @@ Version 1 is **pickup and dine-in only**. No delivery yet.
 3. **Order type:**
    - **Dine-in:** the table QR code fills in the table number.
    - **Pickup:** now, or at a set time.
-4. **Pay:** scan the shop's own KHQR, or pay at the counter.
+4. **Pay:** after ordering, save or scan the shop's own KHQR and pay the exact amount shown, or pay at the counter.
 5. **Queue number and live status:** the customer sees their number and the status change live: new, making, ready, done.
 6. **Busy level:** how many orders are waiting and a rough wait time.
 
 ### Shop side
 
-1. **Sign-up:** shop name, shop link and currency. Logo and opening hours come later.
+1. **Sign-up:** shop name, shop link and currency. Logo and automatic opening hours come later. An open/closed switch on the dashboard and order screen stops new orders.
 2. **Menu manager:** add drinks, option groups (like "Size" or "Toppings") and the price of each option.
 3. **Live order screen:** new orders appear by themselves. Staff tap to move an order along (paid, making, ready, done).
 4. **Telegram alert:** a message to the shop's Telegram for every new order.

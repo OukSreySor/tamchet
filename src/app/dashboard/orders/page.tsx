@@ -1,5 +1,6 @@
 // The shop's live order screen: /dashboard/orders.
-// The server loads today's orders; OrdersBoard (in the browser) shows them and
+// The server loads today's orders, and unfinished ones from the last 24 hours, so an
+// order placed just before midnight doesn't disappear. OrdersBoard (in the browser) shows them and
 // reloads the list by itself when an order comes in or changes.
 
 import { Suspense } from "react";
@@ -8,7 +9,8 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Currency } from "@/lib/money";
-import { cambodiaToday, type BoardOrder } from "@/lib/order-flow";
+import { boardFilter, cambodiaToday, type BoardOrder } from "@/lib/order-flow";
+import { ShopOpenSwitch } from "../shop-open-switch";
 import { OrdersBoard } from "./orders-board";
 import { t } from "@/i18n";
 import { getOwnerWords } from "@/i18n/owner";
@@ -17,6 +19,7 @@ import { OwnerLangToggle } from "../../lang/owner-lang-toggle";
 
 type Row = {
   id: string;
+  order_date: string;
   queue_number: number;
   status: BoardOrder["status"];
   payment_status: BoardOrder["paymentStatus"];
@@ -43,21 +46,27 @@ async function OrdersContent() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: shop } = await supabase.from("shops").select("id, name, currency, hold_minutes").eq("owner_id", user.id).maybeSingle();
+  const { data: shop } = await supabase.from("shops").select("id, name, currency, hold_minutes, is_open").eq("owner_id", user.id).maybeSingle();
   if (!shop) redirect("/dashboard");
 
-  const { data } = await supabase
+  const now = new Date();
+  const today = cambodiaToday(now);
+  const { data, error } = await supabase
     .from("orders")
     .select(
-      "id, queue_number, status, payment_status, payment_method, order_type, pickup_at, customer_name, customer_phone, cancel_reason, total, created_at, ready_at, dining_tables(label), order_items(item_name, quantity, order_item_options(option_name))",
+      "id, order_date, queue_number, status, payment_status, payment_method, order_type, pickup_at, customer_name, customer_phone, cancel_reason, total, created_at, ready_at, dining_tables(label), order_items(item_name, quantity, order_item_options(option_name))",
     )
     .eq("shop_id", shop.id)
-    .eq("order_date", cambodiaToday(new Date()))
+    .or(boardFilter(now))
+    .order("order_date")
     .order("queue_number");
+  // Say so when orders can't be loaded, or staff would think there are none. The board stays
+  // on the page, so it keeps trying again by itself.
+  if (error) console.error(`Could not load the orders: ${error.message}`);
 
   const rows = (data ?? []) as unknown as Row[];
 
-  // Repeat no-shows: how many orders each of today's phone numbers never collected (any day).
+  // Repeat no-shows: how many orders each of these phone numbers never collected (any day).
   const phones = [...new Set(rows.map((row) => row.customer_phone).filter((phone): phone is string => !!phone))];
   const noShows = new Map<string, number>();
   if (phones.length > 0) {
@@ -73,6 +82,7 @@ async function OrdersContent() {
   const orders: BoardOrder[] = rows.map((row) => ({
     id: row.id,
     queueNumber: row.queue_number,
+    isFromYesterday: row.order_date !== today,
     status: row.status,
     paymentStatus: row.payment_status,
     paymentMethod: row.payment_method,
@@ -103,6 +113,8 @@ async function OrdersContent() {
         <OwnerLangToggle lang={lang} from="/dashboard/orders" />
       </div>
       <h1 className="text-2xl font-bold">{t(words.orders.title, { shop: shop.name })}</h1>
+      <ShopOpenSwitch isOpen={shop.is_open} from="/dashboard/orders" words={words} />
+      {error ? <p className="rounded bg-red-50 p-3 font-semibold text-red-700">{words.errors.reload}</p> : null}
       <OrdersBoard
         shopId={shop.id}
         currency={shop.currency as Currency}

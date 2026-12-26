@@ -42,6 +42,14 @@
     "createButton": "Create shop",
     "manageTables": "Tables and QR codes"
   },
+  "shopOpen": {
+    "open": "Shop is open",
+    "openHelp": "Customers can order now.",
+    "closeButton": "Close shop",
+    "closed": "Shop is closed",
+    "closedHelp": "Customers see the menu but can't order. Orders you already have stay here.",
+    "openButton": "Open shop"
+  },
   "khqr": {
     "title": "KHQR code",
     "none": "No KHQR yet. Upload a screenshot of your shop's KHQR from your bank app, and customers can pay with it. Until then they can only pay at the counter.",
@@ -158,6 +166,7 @@
     "table": "Table {table}",
     "pickupAt": "Pickup at {time}",
     "pickupNow": "Pickup now",
+    "yesterday": "Yesterday",
     "paid": "✓ Paid",
     "unpaid": "Not paid",
     "counter": "Counter",

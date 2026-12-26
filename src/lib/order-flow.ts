@@ -23,6 +23,7 @@ export const ORDER_ACTIONS: readonly OrderAction[] = [
 export type BoardOrder = {
   id: string;
   queueNumber: number;
+  isFromYesterday: boolean; // numbers restart at midnight, so staff must see which day
   status: OrderStatus;
   paymentStatus: "unpaid" | "paid";
   paymentMethod: PaymentMethod;
@@ -96,6 +97,15 @@ export function isDueNow(pickupAt: string | null, now: Date): boolean {
 // Today's date in Cambodia, like "2026-12-25", to load today's orders.
 export function cambodiaToday(now: Date): string {
   return new Date(now.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+// Which orders the order screen loads: all of today's, plus unfinished ones from the last
+// 24 hours. Written for Supabase's .or().
+const KEEP_UNFINISHED_HOURS = 24;
+
+export function boardFilter(now: Date): string {
+  const since = new Date(now.getTime() - KEEP_UNFINISHED_HOURS * 60 * 60 * 1000).toISOString();
+  return `order_date.eq.${cambodiaToday(now)},and(status.in.(${ACTIVE.join(",")}),created_at.gte."${since}")`;
 }
 
 // When a ready order turns into "not collected" if nobody picks it up (issue #15).

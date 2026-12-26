@@ -8,7 +8,6 @@
 // Both stop once the order is finished (collected, not collected or cancelled).
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatPrice, type Currency } from "@/lib/money";
@@ -22,6 +21,7 @@ import {
 } from "@/lib/order-status";
 import { t, type Dictionary } from "@/i18n";
 import { myWaitLine, type WaitInfo } from "@/lib/wait";
+import { KhqrPay } from "./khqr-pay";
 
 type Props = {
   slug: string;
@@ -149,10 +149,7 @@ export function OrderStatusLive({ slug, initial, initialWait, shop, words, menuL
             <p className="rounded-full bg-amber-100 px-4 py-1 font-semibold text-amber-800">{words.notPaid}</p>
           )}
           {order.paymentStatus === "unpaid" && order.paymentMethod === "khqr" && shop.khqrUrl ? (
-            <>
-              <Image src={shop.khqrUrl} alt="KHQR" width={240} height={240} unoptimized className="h-60 w-60 object-contain" />
-              <p className="text-sm text-gray-600">{t(words.khqrHint, { shop: shop.name })}</p>
-            </>
+            <KhqrPay khqrUrl={shop.khqrUrl} shopName={shop.name} amount={formatPrice(order.total, shop.currency)} words={words} />
           ) : null}
           {order.paymentStatus === "unpaid" && order.paymentMethod === "counter" ? (
             <p className="text-sm text-gray-600">{words.payAtCounterNow}</p>

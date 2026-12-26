@@ -15,8 +15,8 @@
    - **recalculates the price from the database**;
    - gives the next queue number for today;
    - saves the order with status `new` and payment `unpaid`, plus a first guess of when it will be ready.
-5. **The shop is told.** A Telegram message is sent (in the language the owner picked), and the order appears on the shop's order screen through Supabase realtime.
-6. **Payment.** The customer pays with KHQR or at the counter. Staff tap **paid**. A pickup order can only move to `making` after it is paid.
+5. **The shop is told.** A Telegram message is sent (in the language the owner picked), and the order appears on the shop's order screen through Supabase realtime. If Telegram has a short problem, the message is tried up to 3 times. The order screen also keeps unfinished orders from the last 24 hours, marked "Yesterday" after midnight.
+6. **Payment.** The customer pays with KHQR or at the counter. The KHQR and the exact amount show only on the order status page, after the order is saved, so nobody pays without an order. The customer can save the QR picture and open it in their bank app. Staff tap **paid**. A pickup order can only move to `making` after it is paid.
 7. **Making and ready.** Staff tap `making`, then `ready`. Each change is pushed live to the customer's status page (Supabase realtime broadcast to the topic `order:{id}`).
 8. **Done.** When the customer collects the drink, staff tap the queue number as `done`.
 9. **Not collected.** A timed job marks ready orders that pass the hold time as `not_collected`.

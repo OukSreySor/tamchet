@@ -170,6 +170,9 @@ function OrderCard({ order, currency, holdMinutes, words }: CardProps) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-3xl font-bold">#{order.queueNumber}</p>
+          {order.isFromYesterday ? (
+            <p className="w-fit rounded bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-800">{words.orders.yesterday}</p>
+          ) : null}
           <p className="text-sm font-semibold">{where}</p>
         </div>
         <div className="flex flex-col items-end gap-1 text-sm">

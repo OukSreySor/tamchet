@@ -7,7 +7,6 @@
 // their live order status page.
 
 import { useState, useSyncExternalStore, useTransition } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MAX_QUANTITY } from "@/lib/builder";
@@ -28,7 +27,6 @@ type Props = {
     currency: Currency;
     brandColour: string;
     isOpen: boolean;
-    khqrUrl: string | null;
     payments: PaymentMethod[];
   };
   table: string | null; // the table from the QR code, if it exists
@@ -220,12 +218,8 @@ export function CheckoutForm({ shop, table, menu, words, menuLink, keep }: Props
             {method === "khqr" ? words.payKhqr : words.payCounter}
           </label>
         ))}
-        {payment === "khqr" && shop.khqrUrl ? (
-          <div className="flex flex-col items-center gap-2 rounded border p-3">
-            <Image src={shop.khqrUrl} alt="KHQR" width={240} height={240} unoptimized className="h-60 w-60 object-contain" />
-            <p className="text-center text-sm text-gray-600">{t(words.khqrHint, { shop: shop.name })}</p>
-          </div>
-        ) : null}
+        {/* No QR here: paying before the order is placed would leave the shop with money and no order. */}
+        {payment === "khqr" ? <p className="text-sm text-gray-600">{words.khqrAfterOrder}</p> : null}
       </fieldset>
 
       {!shop.isOpen ? <p className="rounded bg-red-50 p-3 text-center text-red-700">{words.closed}</p> : null}
