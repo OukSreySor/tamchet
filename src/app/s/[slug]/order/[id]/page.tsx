@@ -2,8 +2,6 @@
 // The checkout sends the customer here after "Place order". The server loads the
 // order once; OrderStatusLive (on the phone) then keeps it up to date by itself.
 
-import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -12,7 +10,7 @@ import { isUuid } from "@/lib/menu";
 import type { Currency } from "@/lib/money";
 import type { OrderStatusView } from "@/lib/order-status";
 import { getDictionary, pickLang } from "@/i18n";
-import { LangToggle } from "../../lang-toggle";
+import { BackHeader, BrandPage, CustomerPage } from "../../customer-ui";
 import { OrderStatusLive } from "./order-status-live";
 import type { WaitInfo } from "@/lib/wait";
 
@@ -41,16 +39,16 @@ async function OrderPage({ params, searchParams }: Props) {
   const menuLink = shopLink(slug, "", { table: tableParam, lang: query.lang ? lang : null });
 
   return (
-    <div lang={lang} className="flex flex-col gap-4">
-      <header className="flex items-center justify-between gap-3">
-        <Link href={menuLink} className="text-sm underline">
-          ← {words.backToMenu}
-        </Link>
-        <LangToggle slug={slug} path={`/order/${id}`} lang={lang} table={tableParam} />
-      </header>
-      <h1 className="text-xl font-bold">
-        {words.orderStatus} · {shop.name}
-      </h1>
+    <BrandPage lang={lang} colour={shop.brand_color}>
+      <BackHeader
+        colour={shop.brand_color}
+        menuLink={menuLink}
+        backWords={words.backToMenu}
+        slug={slug}
+        path={`/order/${id}`}
+        lang={lang}
+        table={tableParam}
+      />
       <OrderStatusLive
         slug={slug}
         initial={order as OrderStatusView}
@@ -64,19 +62,14 @@ async function OrderPage({ params, searchParams }: Props) {
         words={words}
         menuLink={menuLink}
       />
-    </div>
+    </BrandPage>
   );
 }
 
 export default function OrderStatusPage(props: Props) {
   return (
-    // Light page with dark text even in dark mode, like the other customer pages.
-    <div className="min-h-screen bg-white text-gray-900" style={{ colorScheme: "light" }}>
-      <main className="mx-auto flex max-w-md flex-col gap-4 p-4">
-        <Suspense fallback={<p className="text-gray-500">…</p>}>
-          <OrderPage {...props} />
-        </Suspense>
-      </main>
-    </div>
+    <CustomerPage>
+      <OrderPage {...props} />
+    </CustomerPage>
   );
 }

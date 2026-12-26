@@ -23,6 +23,7 @@ import {
 } from "@/lib/order-status";
 import { t, type Dictionary } from "@/i18n";
 import { myWaitLine, type WaitInfo } from "@/lib/wait";
+import { BrandTop, Sheet } from "../../customer-ui";
 import { KhqrPay } from "./khqr-pay";
 
 type Props = {
@@ -99,107 +100,113 @@ export function OrderStatusLive({ slug, initial, initialWait, shop, words, menuL
         : words.pickupAsap;
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Queue number and where the order is */}
-      <section className="flex flex-col items-center gap-2 rounded border p-5 text-center">
-        <p className="text-sm text-gray-600">{words.yourNumber}</p>
-        <p className="text-6xl font-bold" style={{ color: shop.brandColour }}>
-          {order.queueNumber}
-        </p>
-        <p className={`text-lg font-semibold ${stopped ? "text-red-700" : order.status === "ready" ? "text-green-700" : ""}`}>
+    <>
+      {/* Queue number and where the order is, big enough to read from a distance */}
+      <BrandTop colour={shop.brandColour} className="flex flex-col items-center gap-3 pb-6 text-center">
+        <h1 className="text-sm">
+          {words.orderStatus} · {shop.name}
+        </h1>
+        <div>
+          <p className="text-sm">{words.yourNumber}</p>
+          <p className="text-8xl leading-none font-bold">{order.queueNumber}</p>
+        </div>
+        <p
+          role="status"
+          className={`rounded-full px-5 py-2 text-lg font-bold ${
+            stopped ? "bg-red-50 text-red-700" : order.status === "ready" ? "bg-green-700 text-white" : "bg-white text-gray-900"
+          }`}
+        >
           {headline[order.status]}
         </p>
+        {/* Where and when only matter while the order is still going */}
+        {!finished ? <p className="text-sm">{howToGet}</p> : null}
+        {/* Rough wait, only while the order is still waiting to be made */}
+        {wait && (order.status === "new" || order.status === "making") ? (
+          <p className="font-semibold">{myWaitLine(wait, words)}</p>
+        ) : null}
+        {/* Past the first guess and still not ready: say sorry kindly */}
+        {wait?.late && (order.status === "new" || order.status === "making") ? <p className="text-sm">{words.waitLonger}</p> : null}
+
+        {/* Progress line: received > making > ready > collected */}
+        {!stopped ? (
+          <ol className="grid w-full grid-cols-4 gap-1 text-xs">
+            {ORDER_STEPS.map((name, index) => (
+              <li key={name} aria-current={index === step ? "step" : undefined} className="flex flex-col items-center gap-1">
+                <span className={`h-2 w-full rounded-full bg-current ${index <= step ? "" : "opacity-25"}`} />
+                <span className={index === step ? "font-bold" : ""}>{stepWords[index]}</span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+      </BrandTop>
+
+      <Sheet className="gap-6 pt-6 pb-10">
         {order.status === "cancelled" && order.cancelReason ? (
-          <p className="text-sm text-red-700">{t(words.cancelReason, { reason: cancelReasonText(order.cancelReason, words.cancelUnpaid) })}</p>
+          <p className="text-center text-red-700">{t(words.cancelReason, { reason: cancelReasonText(order.cancelReason, words.cancelUnpaid) })}</p>
         ) : null}
         {/* Paid, then cancelled: tell them about their money */}
         {refundPending ? (
-          <div className="w-full rounded bg-amber-100 p-3 text-amber-900">
+          <div className="rounded-2xl bg-amber-100 p-4 text-center text-amber-900">
             <p className="text-lg font-bold">{t(words.refundTitle, { amount: formatPrice(order.total, shop.currency) })}</p>
             <p className="text-sm">{t(words.refundAsk, { number: String(order.queueNumber) })}</p>
           </div>
         ) : null}
         {order.paymentStatus === "refunded" ? (
-          <p className="w-full rounded bg-green-100 p-3 text-lg font-bold text-green-800">
+          <p className="rounded-2xl bg-green-100 p-4 text-center text-lg font-bold text-green-800">
             ✓ {t(words.refunded, { amount: formatPrice(order.total, shop.currency) })}
           </p>
         ) : null}
-        {/* Where and when only matter while the order is still going */}
-        {!finished ? <p className="text-sm text-gray-600">{howToGet}</p> : null}
-        {/* Rough wait, only while the order is still waiting to be made */}
-        {wait && (order.status === "new" || order.status === "making") ? (
-          <p className="rounded-full bg-gray-100 px-3 py-1 text-sm font-semibold">{myWaitLine(wait, words)}</p>
-        ) : null}
-        {/* Past the first guess and still not ready: say sorry kindly */}
-        {wait?.late && (order.status === "new" || order.status === "making") ? (
-          <p className="text-sm text-amber-700">{words.waitLonger}</p>
-        ) : null}
-      </section>
 
-      {/* Progress line: received > making > ready > collected */}
-      {!stopped ? (
-        <ol className="grid grid-cols-4 gap-1 text-center text-xs">
-          {ORDER_STEPS.map((name, index) => (
-            <li key={name} className="flex flex-col items-center gap-1">
-              <span
-                className="h-2 w-full rounded"
-                style={{ backgroundColor: index <= step ? shop.brandColour : "#e5e7eb" }}
-              />
-              <span className={index === step ? "font-semibold" : "text-gray-500"}>{stepWords[index]}</span>
-            </li>
-          ))}
-        </ol>
-      ) : null}
-
-      {/* Payment */}
-      {order.status !== "cancelled" ? (
-        <section className="flex flex-col items-center gap-2 rounded border p-3 text-center">
-          {order.paymentStatus === "paid" ? (
-            <p className="flex items-center gap-2 rounded-full bg-green-600 px-4 py-2 text-lg font-bold text-white">
-              <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-green-600">
-                ✓
-              </span>
-              {words.paid}
-            </p>
-          ) : (
-            <p className="rounded-full bg-amber-100 px-4 py-1 font-semibold text-amber-800">{words.notPaid}</p>
-          )}
-          {order.orderType === "pickup" && order.status === "new" && order.paymentStatus === "unpaid" ? (
-            <p className="text-sm font-semibold">{words.payToStart}</p>
-          ) : null}
-          {order.paymentStatus === "unpaid" && order.paymentMethod === "khqr" && shop.khqrUrl ? (
-            <KhqrPay khqrUrl={shop.khqrUrl} shopName={shop.name} amount={formatPrice(order.total, shop.currency)} words={words} />
-          ) : null}
-          {order.paymentStatus === "unpaid" && order.paymentMethod === "counter" ? (
-            <p className="text-sm text-gray-600">{words.payAtCounterNow}</p>
-          ) : null}
-        </section>
-      ) : null}
-
-      {/* What was ordered (names and prices as they were when ordered) */}
-      <section className="flex flex-col gap-2">
-        <h2 className="font-semibold">{words.yourOrder}</h2>
-        {order.items.map((item, index) => (
-          <div key={index} className="flex justify-between gap-2 border-b pb-2">
-            <div>
-              <p>
-                {item.quantity} × {item.name}
+        {/* Payment */}
+        {order.status !== "cancelled" ? (
+          <section className="flex flex-col items-center gap-3 rounded-2xl bg-soft p-4 text-center">
+            {order.paymentStatus === "paid" ? (
+              <p className="flex items-center gap-2 rounded-full bg-green-700 px-4 py-2 text-lg font-bold text-white">
+                <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-green-700">
+                  ✓
+                </span>
+                {words.paid}
               </p>
-              {item.options.length > 0 ? <p className="text-sm text-gray-600">{item.options.join(", ")}</p> : null}
-            </div>
-            <p>{formatPrice(item.lineTotal, shop.currency)}</p>
-          </div>
-        ))}
-        <p className="flex justify-between font-semibold">
-          <span>{words.total}</span>
-          <span>{formatPrice(order.total, shop.currency)}</span>
-        </p>
-      </section>
+            ) : (
+              <p className="rounded-full bg-amber-100 px-4 py-1 font-semibold text-amber-900">{words.notPaid}</p>
+            )}
+            {order.orderType === "pickup" && order.status === "new" && order.paymentStatus === "unpaid" ? (
+              <p className="text-sm font-semibold">{words.payToStart}</p>
+            ) : null}
+            {order.paymentStatus === "unpaid" && order.paymentMethod === "khqr" && shop.khqrUrl ? (
+              <KhqrPay khqrUrl={shop.khqrUrl} shopName={shop.name} amount={formatPrice(order.total, shop.currency)} words={words} />
+            ) : null}
+            {order.paymentStatus === "unpaid" && order.paymentMethod === "counter" ? (
+              <p className="text-sm text-gray-700">{words.payAtCounterNow}</p>
+            ) : null}
+          </section>
+        ) : null}
 
-      {!finished ? <p className="text-center text-xs text-gray-500">{words.liveHint}</p> : null}
-      <Link href={menuLink} className="text-center underline">
-        {words.orderMore}
-      </Link>
-    </div>
+        {/* What was ordered (names and prices as they were when ordered) */}
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-bold">{words.yourOrder}</h2>
+          {order.items.map((item, index) => (
+            <div key={index} className="flex justify-between gap-2 border-b border-gray-200 pb-3">
+              <div>
+                <p className="font-medium">
+                  {item.quantity} × {item.name}
+                </p>
+                {item.options.length > 0 ? <p className="text-sm text-gray-600">{item.options.join(", ")}</p> : null}
+              </div>
+              <p className="font-medium">{formatPrice(item.lineTotal, shop.currency)}</p>
+            </div>
+          ))}
+          <p className="flex justify-between text-lg font-bold">
+            <span>{words.total}</span>
+            <span>{formatPrice(order.total, shop.currency)}</span>
+          </p>
+        </section>
+
+        {!finished ? <p className="text-center text-sm text-gray-600">{words.liveHint}</p> : null}
+        <Link href={menuLink} className="flex min-h-13 items-center justify-center rounded-full border-2 border-ink font-bold">
+          {words.orderMore}
+        </Link>
+      </Sheet>
+    </>
   );
 }

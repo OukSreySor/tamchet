@@ -3,7 +3,7 @@
 // or when its picks no longer follow the group limits (the shop changed them).
 // The checkout page uses this for display, and the server uses it again to check.
 
-import { groupProblem, linePrice, type Picks } from "@/lib/builder";
+import { groupProblem, linePrice, type BuilderGroup, type Picks } from "@/lib/builder";
 import type { CartLine } from "@/lib/cart";
 import type { MenuDrink } from "./menu-data";
 
@@ -11,6 +11,8 @@ export type OrderLine = {
   line: CartLine;
   drinkName: string;
   optionNames: string[];
+  groups: BuilderGroup[]; // with picks, so the page can draw this cup
+  picks: Picks;
   price: number; // for showing only; the server works it out again
 };
 
@@ -42,6 +44,8 @@ export function matchLines(lines: CartLine[], menu: MenuDrink[]): { matched: Ord
       line,
       drinkName: drink.name,
       optionNames,
+      groups: drink.groups,
+      picks,
       price: linePrice(drink.base_price, drink.groups, picks, line.quantity),
     });
   }

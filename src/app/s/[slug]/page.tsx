@@ -2,17 +2,19 @@
 // No login. "?table=5" means they sit at table 5 (dine-in); no table means pickup.
 // It is built on the server, so the phone gets ready HTML and opens fast.
 
-import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { SmallCup } from "@/components/cup";
+import { cupLook } from "@/lib/cup";
 import { createClient } from "@/lib/supabase/server";
 import { formatPrice, type Currency } from "@/lib/money";
 import { getDictionary, pickLang, t } from "@/i18n";
 import { shopLink } from "@/lib/links";
 import { levelColour, levelWords, shopWaitLine, type WaitInfo } from "@/lib/wait";
 import { CartBar } from "./cart-bar";
+import { BrandPage, BrandTop, CustomerPage, Sheet } from "./customer-ui";
 import { LangToggle } from "./lang-toggle";
 
 type Props = {
@@ -61,82 +63,84 @@ async function Menu({ params, searchParams }: Props) {
   const currency = shop.currency as Currency;
   const keep = { table: tableParam, lang: query.lang ? lang : null };
 
+  const colour = shop.brand_color;
+
   return (
-    <div lang={lang} className="flex flex-col gap-4 pb-24">
-      <header className="flex items-center gap-3">
-        {shop.logo_url ? (
-          <Image src={shop.logo_url} alt="" width={56} height={56} unoptimized className="h-14 w-14 rounded-full object-cover" />
-        ) : (
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-200 text-xl font-bold">
-            {shop.name.charAt(0).toUpperCase()}
+    <BrandPage lang={lang} colour={colour}>
+      <BrandTop colour={colour} className="flex flex-col gap-4 pt-4 pb-5">
+        <header className="flex items-center gap-3">
+          {shop.logo_url ? (
+            <Image src={shop.logo_url} alt="" width={64} height={64} unoptimized className="h-16 w-16 rounded-full bg-white object-cover" />
+          ) : (
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-2xl font-bold text-ink">
+              {shop.name.charAt(0).toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl leading-normal font-bold">{shop.name}</h1>
+            <p className="text-sm">{table ? t(words.dineIn, { table }) : words.pickup}</p>
           </div>
-        )}
-        <div className="flex-1">
-          <h1 className="text-xl font-bold">{shop.name}</h1>
-          <p className="text-sm text-gray-600">
-            {table ? t(words.dineIn, { table }) : words.pickup}
+          <LangToggle slug={slug} path="" lang={lang} table={tableParam} />
+        </header>
+
+        {tableParam && !table ? (
+          <p className="rounded-2xl bg-amber-100 p-3 text-sm text-amber-900">{t(words.tableNotFound, { table: tableParam })}</p>
+        ) : null}
+
+        {!shop.is_open ? (
+          <p className="rounded-2xl bg-red-50 p-4 text-center font-semibold text-red-700">{words.closed}</p>
+        ) : null}
+
+        {shop.is_open && busy ? (
+          <p className="flex items-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm text-gray-900">
+            <span aria-hidden="true" className={`h-3 w-3 shrink-0 rounded-full ${levelColour(busy.level)}`} />
+            <span>
+              <span className="font-semibold">{levelWords(busy.level, words)}</span> · {shopWaitLine(busy, words)}
+            </span>
           </p>
-        </div>
-        <LangToggle slug={slug} path="" lang={lang} table={tableParam} />
-      </header>
+        ) : null}
+      </BrandTop>
 
-      {tableParam && !table ? (
-        <p className="rounded bg-yellow-50 p-3 text-sm text-yellow-800">{t(words.tableNotFound, { table: tableParam })}</p>
-      ) : null}
-
-      {!shop.is_open ? (
-        <p className="rounded bg-red-50 p-4 text-center font-semibold text-red-700">{words.closed}</p>
-      ) : null}
-
-      {shop.is_open && busy ? (
-        <p className="flex items-center gap-2 rounded border p-3 text-sm">
-          <span aria-hidden="true" className={`h-3 w-3 rounded-full ${levelColour(busy.level)}`} />
-          <span className="font-semibold">{levelWords(busy.level, words)}</span>
-          <span className="text-gray-600">· {shopWaitLine(busy, words)}</span>
-        </p>
-      ) : null}
-
-      <h2 className="text-lg font-semibold">{words.menu}</h2>
-      {drinks && drinks.length > 0 ? (
-        <ul className={`flex flex-col gap-3 ${shop.is_open ? "" : "opacity-50"}`}>
-          {drinks.map((drink) => (
-            <li key={drink.id}>
-              <Link
-                href={shopLink(slug, `/drink/${drink.id}`, keep)}
-                className="flex gap-3 rounded border p-3 active:bg-gray-50"
-              >
-                {drink.photo_url ? (
-                  <Image src={drink.photo_url} alt={drink.name} width={80} height={80} unoptimized className="h-20 w-20 rounded object-cover" />
-                ) : (
-                  <div className="h-20 w-20 rounded bg-gray-100" />
-                )}
-                <div className="flex flex-1 flex-col">
-                  <p className="font-semibold">{drink.name}</p>
-                  {drink.description ? <p className="text-sm text-gray-600">{drink.description}</p> : null}
-                  <p className="mt-auto font-semibold">{formatPrice(drink.base_price, currency)}</p>
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-gray-600">{words.empty}</p>
-      )}
-      <CartBar slug={slug} href={shopLink(slug, "/checkout", keep)} label={words.viewOrder} colour={shop.brand_color} />
-    </div>
+      <Sheet className="gap-3 pt-5 pb-28">
+        <h2 className="text-xl leading-normal font-bold">{words.menu}</h2>
+        {drinks && drinks.length > 0 ? (
+          <ul className={`grid grid-cols-2 gap-3 ${shop.is_open ? "" : "opacity-50"}`}>
+            {drinks.map((drink) => (
+              <li key={drink.id}>
+                <Link
+                  href={shopLink(slug, `/drink/${drink.id}`, keep)}
+                  className="flex h-full flex-col overflow-hidden rounded-2xl bg-soft active:opacity-70"
+                >
+                  {drink.photo_url ? (
+                    <Image src={drink.photo_url} alt="" width={240} height={240} unoptimized className="aspect-square w-full object-cover" />
+                  ) : (
+                    // No photo yet: a plain cup in the shop's colour
+                    <div className="relative aspect-square" style={{ backgroundColor: colour }}>
+                      <SmallCup look={cupLook([], {})} brandColour={colour} logoUrl={shop.logo_url} shopName={shop.name} className="absolute inset-0 h-full w-full p-4" />
+                    </div>
+                  )}
+                  <div className="flex flex-1 flex-col gap-1 p-3">
+                    <p className="font-semibold">{drink.name}</p>
+                    {drink.description ? <p className="line-clamp-2 text-sm text-gray-600">{drink.description}</p> : null}
+                    <p className="mt-auto text-lg font-bold">{formatPrice(drink.base_price, currency)}</p>
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-gray-600">{words.empty}</p>
+        )}
+      </Sheet>
+      <CartBar slug={slug} href={shopLink(slug, "/checkout", keep)} label={words.viewOrder} />
+    </BrandPage>
   );
 }
 
 export default function ShopMenuPage(props: Props) {
   return (
-    // Customer pages always use a light page with dark text, even when the phone is in
-    // dark mode, so every word and button stays easy to read.
-    <div className="min-h-screen bg-white text-gray-900" style={{ colorScheme: "light" }}>
-      <main className="mx-auto flex max-w-md flex-col gap-4 p-4">
-        <Suspense fallback={<p className="text-gray-500">…</p>}>
-          <Menu {...props} />
-        </Suspense>
-      </main>
-    </div>
+    <CustomerPage>
+      <Menu {...props} />
+    </CustomerPage>
   );
 }

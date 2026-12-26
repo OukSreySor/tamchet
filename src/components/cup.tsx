@@ -119,7 +119,7 @@ function SunkTopping({ topping }: { topping: CupTopping }) {
   );
 }
 
-type Props = {
+type CupProps = {
   look: CupLook;
   brandColour: string;
   logoUrl: string | null;
@@ -136,7 +136,7 @@ export function CupHalo({ size, colour }: { size: number; colour: string }) {
 }
 
 // Draws inside CUP_VIEW. Put it in an <svg> with that viewBox.
-export function Cup({ look, brandColour, logoUrl, shopName }: Props) {
+export function Cup({ look, brandColour, logoUrl, shopName }: CupProps) {
   const id = useId();
   const cubes = Math.round(look.ice * ICE_SPOTS.length);
   const sweetness = look.sweetness ?? 0;
@@ -237,5 +237,14 @@ export function Cup({ look, brandColour, logoUrl, shopName }: Props) {
       />
       <rect x="70" y="60" width="160" height="13" rx="6" fill="#fff" stroke="#000" strokeOpacity="0.1" />
     </g>
+  );
+}
+
+// A small cup on its own, for lists. The words next to it say what it is, so screen readers skip it.
+export function SmallCup({ className, ...cup }: CupProps & { className: string }) {
+  return (
+    <svg viewBox={`${CUP_VIEW.x} ${CUP_VIEW.y} ${CUP_VIEW.width} ${CUP_VIEW.height}`} className={className} aria-hidden="true">
+      <Cup {...cup} />
+    </svg>
   );
 }

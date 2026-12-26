@@ -7,24 +7,22 @@ import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { parseCart, readCartText, subscribeToCart } from "@/lib/cart";
 import { t } from "@/i18n";
+import { BottomBar, MAIN_BUTTON } from "./customer-ui";
 
-type Props = { slug: string; href: string; label: string; colour: string };
+type Props = { slug: string; href: string; label: string };
 
-export function CartBar({ slug, href, label, colour }: Props) {
+export function CartBar({ slug, href, label }: Props) {
   // null on the server (it can't see the phone's storage), the saved text on the phone.
   const saved = useSyncExternalStore(subscribeToCart, () => readCartText(slug), () => null);
   const count = parseCart(saved).reduce((sum, line) => sum + (Number(line.quantity) || 0), 0);
   if (count === 0) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 border-t bg-white p-3">
-      <Link
-        href={href}
-        className="mx-auto block max-w-md rounded p-3 text-center font-semibold text-white"
-        style={{ backgroundColor: colour }}
-      >
-        {t(label, { count: String(count) })}
+    <BottomBar>
+      <Link href={href} className={MAIN_BUTTON}>
+        <span>{t(label, { count: String(count) })}</span>
+        <span aria-hidden="true">→</span>
       </Link>
-    </div>
+    </BottomBar>
   );
 }
