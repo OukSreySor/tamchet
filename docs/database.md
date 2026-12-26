@@ -1,6 +1,6 @@
 # Database
 
-The database is PostgreSQL on Supabase. The SQL is in the [../supabase/](../supabase/) folder: `schema.sql`, then `001` to `014`, run in that order (see the README).
+The database is PostgreSQL on Supabase. The SQL is in the [../supabase/](../supabase/) folder: `schema.sql`, then `001` to `015`, run in that order (see the README).
 
 Every table that belongs to a shop has `shop_id`, so each shop only sees its own data (see row-level security in [architecture.md](architecture.md)).
 
@@ -110,9 +110,9 @@ The shop's dine-in tables. Named `dining_tables` because "tables" is confusing i
 | expected_ready_at | timestamptz | The first wait guess, for "taking longer than usual" |
 | created_at, updated_at | timestamptz | When it was placed and last changed |
 
-### order_items and order_item_options (002)
+### order_items and order_item_options (002, 015)
 
-Copies of what was ordered: item name, base price, quantity and line total; and for each item the group name, option name and extra price. Menu changes never change old orders.
+Copies of what was ordered: item name, base price, quantity and line total; and for each item the group name, option name and extra price. Each option also keeps its place in the menu and its cup layer (015), so lists follow the menu and staff see the same cup. Menu changes never change old orders.
 
 ### daily_counters (002)
 
@@ -132,6 +132,7 @@ Which Telegram chat gets each shop's alerts (`chat_id`, `chat_title`), plus a on
 | `link_telegram_chat`, `claim_order_alert` (010) | the website | Connects a chat; gets one order's alert once |
 | `mark_not_collected` (011) | pg_cron every 5 minutes | Ready orders past the hold time become `not_collected` |
 | `cancel_unpaid_pickups` (014) | pg_cron every 5 minutes | Cancels pickup orders still unpaid after 3 hours |
+| `set_option_menu_place` (015) | trigger | Copies an option's place in the menu when it is ordered |
 | `check_order_change` (009, 014) | trigger | Allows only the right status steps |
 | `touch_order`, `broadcast_order_status` (008), `set_ready_at` (011), `set_expected_ready` (012, 014), `set_payment_details` (014) | triggers | Keep times right and tell the customer's page about changes |
 | `owns_shop` (003), `next_queue_number` (002) | other rules | Photo storage check; next queue number |

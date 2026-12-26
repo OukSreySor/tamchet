@@ -2,7 +2,7 @@
 // groups and options freely, so this works from the layer the shop linked, or else
 // from the words in the name. Plain functions, so other screens can draw the same cup.
 
-import type { BuilderGroup, BuilderOption, Picks } from "./builder";
+import type { BuilderGroup, Picks } from "./builder";
 import { isPreviewLayer, type PreviewLayer } from "./menu";
 
 // Like in a real drink: pearls, jelly and pudding sink, foam and crumbs stay on top.
@@ -42,15 +42,15 @@ function layerFromGroupName(name: string): PreviewLayer | null {
   return null;
 }
 
-function layerOf(option: BuilderOption, group: BuilderGroup): PreviewLayer | null {
-  if (option.preview_layer && isPreviewLayer(option.preview_layer)) return option.preview_layer;
-  return layerFromGroupName(group.name);
+function layerOf(previewLayer: string | null, groupName: string): PreviewLayer | null {
+  if (previewLayer && isPreviewLayer(previewLayer)) return previewLayer;
+  return layerFromGroupName(groupName);
 }
 
 // The part of the cup a whole group is about, or null when it changes nothing we draw.
 export function groupLayer(group: BuilderGroup): PreviewLayer | null {
   for (const option of group.options) {
-    const layer = layerOf(option, group);
+    const layer = layerOf(option.preview_layer, group.name);
     if (layer) return layer;
   }
   return null;
@@ -90,33 +90,57 @@ function toppingLook(name: string, index: number): { kind: ToppingKind; colour: 
   return { kind: "pearl", colour: PEARL_COLOURS[index % PEARL_COLOURS.length] };
 }
 
-export function cupLook(groups: BuilderGroup[], picks: Picks): CupLook {
+// One option as the cup needs it. It can come from the menu or from a saved order.
+export type CupChoice = {
+  id: string;
+  name: string;
+  groupName: string;
+  previewLayer: string | null;
+  place: number; // place in its group, 0 = first
+  count: number; // how many options the group has
+  picked: boolean;
+};
+
+export function cupLookFrom(choices: CupChoice[]): CupLook {
   const look: CupLook = { size: 1, sweetness: null, strength: 0.5, ice: 0, domeLid: false, toppings: [] };
   const pile = { top: 0, bottom: 0 };
 
-  for (const group of groups) {
-    const picked = picks[group.id] ?? [];
-    group.options.forEach((option, index) => {
-      const layer = layerOf(option, group);
-      const isPicked = picked.includes(option.id);
-      if (layer === "toppings") {
-        const topping = toppingLook(option.name, index);
-        const place = sitsOnTop(topping.kind) ? "top" : "bottom";
-        look.toppings.push({ id: option.id, ...topping, level: isPicked ? pile[place]++ : null });
-        return;
-      }
-      if (!isPicked) return;
-      const amount = amountOf(option.name, index, group.options.length);
-      if (layer === "cup") look.size = sizeOf(option.name, index, group.options.length);
-      if (layer === "ice") look.ice = amount;
-      if (layer === "lid") look.domeLid = amount > 0;
-      if (layer === "tea") {
-        look.strength = amount;
-        if (SUGAR_WORDS.test(group.name.toLowerCase()) || option.name.includes("%")) look.sweetness = amount;
-      }
-    });
+  for (const { id, name, groupName, previewLayer, place, count, picked } of choices) {
+    const layer = layerOf(previewLayer, groupName);
+    if (layer === "toppings") {
+      const topping = toppingLook(name, place);
+      const side = sitsOnTop(topping.kind) ? "top" : "bottom";
+      look.toppings.push({ id, ...topping, level: picked ? pile[side]++ : null });
+      continue;
+    }
+    if (!picked) continue;
+    const amount = amountOf(name, place, count);
+    if (layer === "cup") look.size = sizeOf(name, place, count);
+    if (layer === "ice") look.ice = amount;
+    if (layer === "lid") look.domeLid = amount > 0;
+    if (layer === "tea") {
+      look.strength = amount;
+      if (SUGAR_WORDS.test(groupName.toLowerCase()) || name.includes("%")) look.sweetness = amount;
+    }
   }
   return look;
+}
+
+// The cup while the customer is choosing.
+export function cupLook(groups: BuilderGroup[], picks: Picks): CupLook {
+  return cupLookFrom(
+    groups.flatMap((group) =>
+      group.options.map((option, place) => ({
+        id: option.id,
+        name: option.name,
+        groupName: group.name,
+        previewLayer: option.preview_layer,
+        place,
+        count: group.options.length,
+        picked: (picks[group.id] ?? []).includes(option.id),
+      })),
+    ),
+  );
 }
 
 // True when every topping in the group sits on top, so its label should point there.

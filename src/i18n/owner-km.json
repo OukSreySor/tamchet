@@ -173,6 +173,8 @@
     "later": "ពេលក្រោយ (ម៉ោងមកយកកំណត់)",
     "laterHelp": "ការកុម្ម៉ង់ទាំងនេះនឹងឡើងទៅ ឥឡូវ ១០ នាទីមុនម៉ោងរបស់វា។",
     "finished": "រួចថ្ងៃនេះ ({count})",
+    "waiting": "{minutes} នាទី",
+    "waitingLong": "{hours} ម៉ោង {minutes} នាទី",
     "table": "តុ {table}",
     "pickupAt": "មកយកនៅម៉ោង {time}",
     "pickupNow": "មកយកឥឡូវ",
